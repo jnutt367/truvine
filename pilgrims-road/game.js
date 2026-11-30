@@ -76,7 +76,16 @@ if (saved) {
 
 /* ---------------- assets ---------------- */
 const IMG = {};
-function img(name) { if (!IMG[name]) { const i = new Image(); i.src = A + name; IMG[name] = i; } return IMG[name]; }
+function img(name) {
+  if (!IMG[name]) {
+    const i = new Image();
+    // A tile or figure that fails to load on a phone connection must heal,
+    // not haunt: retry the request once, a breath later. (Freeze fix, Nov 30.)
+    i.onerror = () => { if (!i._retried) { i._retried = true; setTimeout(() => { i.src = A + name + '?retry=1'; }, 1500); } };
+    i.src = A + name; IMG[name] = i;
+  }
+  return IMG[name];
+}
 const TILES = { // char -> [file, solid]
   '.': ['ov-00.png', 0], ',': ['ov-48.png', 0], 'W': ['ov-49.png', 0], 'w': ['ov-01.png', 0],
   'D': ['ov-02.png', 0], 'V': ['ov-09.png', 0], 's': ['ov-51.png', 0], 'M': ['rd-05.png', 0],
@@ -249,6 +258,9 @@ function entVisible(e) {
   if (e.id === 'shep1' || e.id === 'shep2') return !S.witnessed;
   if (e.id === 'shep1s' || e.id === 'shep2s') return S.witnessed;
   if (e.id === 'jesus-jordan') return !S.mk.bankSeen;                    // after the baptism he is driven into the wilderness
+  if (e.id === 'john') return !S.mk.waited;                              // Mark 1:14 — once the arrest is told at the camp, John is taken into custody; he no longer stands at the water's edge
+  if (e.id === 'crowd-j1' || e.id === 'crowd-j2' || e.id === 'crowd-j3' || e.id === 'crowd-j4') return !S.mk.waited; // the crowd came out to John; that gathering ends when he is taken
+  if (e.id === 'pilgrim-m-rd' || e.id === 'pilgrim-w-rd') return !S.mk.waited; // pilgrims still on their way down to John — once he is taken, the road no longer carries them to him
   if (e.id === 'jesus-shore' || e.id === 'simon' || e.id === 'andrew' || e.id === 'james' || e.id === 'johnz') return !S.mk.callsSeen;
   if (e.id === 'jesus-door' || e.id === 'crowd-e1' || e.id === 'crowd-e2' || e.id === 'crowd-e3') return S.mk.doorwaySeen && !S.mk.eveningSeen;
   if (e.id === 'leper' || e.id === 'jesus-leper') return S.mk.eveningSeen && !S.mk.leperSeen;
@@ -1038,7 +1050,11 @@ function draw() {
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
     let ch = MAPS[S.map][y][x];
     if (S.map === 'road' && y === 16 && x >= 11 && x <= 14 && S.dawn) ch = 'K';
-    const t = TILES[ch]; if (t) ctx.drawImage(img(t[0]), x * TILE, y * TILE, TILE, TILE);
+    // naturalWidth > 0 is the only safe draw test: a still-loading image has 0,
+    // and a BROKEN image (a failed request on a phone connection) is 'complete'
+    // yet also 0 — drawing it throws and once froze the whole game on the
+    // walk north into Galilee. Skip it this frame; the loader retries it.
+    const t = TILES[ch]; if (t) { const tim = img(t[0]); if (tim.naturalWidth > 0) ctx.drawImage(tim, x * TILE, y * TILE, TILE, TILE); }
   }
   drawThresholds();
   const drawables = ENTITIES.filter(e => e.map === S.map && entVisible(e)).map(e => ({ e, y: e.y }));
@@ -1046,12 +1062,12 @@ function draw() {
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) {
     if (!d.e) {
-      const f = travelerFrame(); if (!f.complete) continue;
+      const f = travelerFrame(); if (f.naturalWidth === 0) continue;
       const w = S.pose === 'lie' ? 56 : 44, h = S.pose === 'lie' ? 30 : 42;
       ctx.drawImage(f, S.px + 10 - w / 2, S.py + 20 - h, w, h);
       continue;
     }
-    const e = d.e, im = img(e.img); if (!im.complete) continue;
+    const e = d.e, im = img(e.img); if (im.naturalWidth === 0) continue;
     if (e.kind === 'npc' || e.kind === 'figure') { const h = e.h, w = h * (im.naturalWidth / im.naturalHeight); ctx.drawImage(im, e.x * TILE + 16 - w / 2, e.y * TILE + 30 - h, w, h); }
     else { let w = e.w, h = w * (im.naturalHeight / im.naturalWidth); if (e.fire) { const p = 1 + 0.05 * Math.sin(S.time * 9 + e.x); w *= p; h *= p; } if (e.id === 'star') { const bob = 2.5 * Math.sin(S.time * 1.4); ctx.drawImage(im, e.x * TILE + 16 - w / 2, e.y * TILE + bob, w, h); } else ctx.drawImage(im, e.x * TILE + 16 - w / 2, e.y * TILE + 30 - h, w, h); }
   }
@@ -1066,15 +1082,21 @@ function draw() {
 /* ---------------- main loop ---------------- */
 let last = 0, dlgT = 0;
 function loop(ts) {
-  const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; S.time += dt;
-  pollPad();
-  if (S.mode === 'dialogue') { dlgT += dt; while (dlgT > 0.022) { dlgTick(); dlgT -= 0.022; } }
-  if (S.mode === 'prayer') prayerT += dt;
-  if (S.poseT > 0) { S.poseT -= dt; if (S.poseT <= 0 && S.mode !== 'resting') S.pose = null; }
-  const steps = Math.max(1, Math.ceil(dt / 0.034)), sdt = dt / steps;
-  for (let i = 0; i < steps; i++) update(sdt);
-  draw();
+  // The next frame is booked FIRST and the body is guarded: no single bad
+  // frame — a broken image, a stray error — may ever end the road again.
+  // (Freeze fix, Nov 30: an unguarded throw here once froze the game for
+  // good on the walk north into Galilee.)
   requestAnimationFrame(loop);
+  try {
+    const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; S.time += dt;
+    pollPad();
+    if (S.mode === 'dialogue') { dlgT += dt; while (dlgT > 0.022) { dlgTick(); dlgT -= 0.022; } }
+    if (S.mode === 'prayer') prayerT += dt;
+    if (S.poseT > 0) { S.poseT -= dt; if (S.poseT <= 0 && S.mode !== 'resting') S.pose = null; }
+    const steps = Math.max(1, Math.ceil(dt / 0.034)), sdt = dt / steps;
+    for (let i = 0; i < steps; i++) update(sdt);
+    draw();
+  } catch (err) { /* skip the bad frame; the road goes on */ }
 }
 
 /* ---------------- boot / title ---------------- */
