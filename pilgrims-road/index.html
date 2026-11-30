@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>The Pilgrim's Road — Quest One: The Road to Bethlehem</title>
+<title>The Pilgrim's Road — Two Roads: Bethlehem (Luke 2) &amp; The Beginning by the Jordan (Mark 1)</title>
 <link rel="stylesheet" href="game.css">
 </head>
 <body>
@@ -52,7 +52,7 @@
     <div id="title" class="overlay show">
       <div class="shade"></div>
       <h1>THE PILGRIM'S ROAD</h1>
-      <h2>Quest One &mdash; The Road to Bethlehem &middot; Luke 2</h2>
+      <h2>Four roads, one ending &mdash; two stand open: Mark &amp; Luke</h2>
       <p class="tip">Tip: turn your phone sideways for the wide road.</p>
       <button class="bigbtn" id="begin-btn">Begin the road</button>
       <button class="smallbtn" id="new-journey" style="display:none">Start a new journey</button>
@@ -67,7 +67,7 @@
     </div>
 
     <div id="chapter" class="overlay">
-      <h2>Luke 2</h2>
+      <h2 id="chapter-title">Luke 2</h2>
       <div class="sub">World English Bible &mdash; the Word of God Risen text, the same chapter the app reads and hears.</div>
       <div id="chapter-text" tabindex="0"></div>
       <div id="chapter-state"></div>
@@ -80,8 +80,14 @@
     </div>
 
     <div id="map" class="overlay panel">
-      <h2>The Map of Lights</h2>
+      <h2 id="map-title">The Roads &mdash; Four Roads, One Ending</h2>
       <canvas id="mapcanvas" width="480" height="410"></canvas>
+      <div id="road-btns">
+        <button class="hbtn" id="road-mark">Walk the Mark road</button>
+        <button class="hbtn" id="road-luke">Walk the Luke road</button>
+        <button class="hbtn" id="road-matthew">Matthew &mdash; not yet open</button>
+        <button class="hbtn" id="road-john">John &mdash; not yet open</button>
+      </div>
       <button class="smallbtn" id="map-close">Back to the road</button>
     </div>
 
@@ -90,10 +96,10 @@
       <div class="body">
         <div id="journal-body"></div>
         <div style="margin-top:14px; display:flex; flex-wrap:wrap; gap:8px">
-          <button class="hbtn" id="eat-btn">Eat bread</button>
-          <button class="hbtn" id="menu-chapter-btn">Open Luke 2</button>
+          <button class="hbtn" id="menu-chapter-luke">Open Luke 2</button>
+          <button class="hbtn" id="menu-chapter-mark">Open Mark 1</button>
           <button class="hbtn" id="menu-pray-btn">Pray</button>
-          <button class="hbtn" id="menu-map-btn">Map of Lights</button>
+          <button class="hbtn" id="menu-map-btn">The Roads</button>
           <button class="hbtn" id="menu-close">Close the case</button>
         </div>
       </div>
@@ -108,10 +114,10 @@
 
     <div id="end" class="overlay">
       <img class="emblem" src="assets/emblem.png" alt="TruVINE emblem">
-      <h2>Quest Complete &mdash; The Road to Bethlehem</h2>
-      <p>Bethlehem is lit on the map, and Luke 2 rests in your scroll case. The road goes on from here &mdash; but for today, traveler, you may simply walk it and be glad.</p>
+      <h2 id="end-title">Quest Complete &mdash; The Road to Bethlehem</h2>
+      <p id="end-text">Bethlehem is lit on the map, and Luke 2 rests in your scroll case. The road goes on from here &mdash; but for today, traveler, you may simply walk it and be glad.</p>
       <button class="bigbtn" id="end-walk">Keep walking</button>
-      <button class="smallbtn" id="end-map">See the Map of Lights</button>
+      <button class="smallbtn" id="end-map">See the Roads</button>
       <button class="smallbtn" id="end-journal">Open the scroll case</button>
     </div>
 

@@ -87,3 +87,5 @@ canvas#game { display: block; width: 100%; height: auto; background: #0c0a12; im
 #abtns .run { width: 58px; height: 44px; font-size: 13px; }
 button.held { background: #57431c !important; }
 #title .tip { margin-top: 10px; font-size: 13px; color: #cbb27a; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+
+#road-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:10px 0 4px}
