@@ -654,6 +654,43 @@ $('road-mark').onclick = () => { $('map').className = 'overlay'; switchQuest('ma
 $('road-luke').onclick = () => { $('map').className = 'overlay'; switchQuest('luke2'); };
 $('road-matthew').onclick = () => closedRoad('Matthew');
 $('road-john').onclick = () => closedRoad('John');
+/* The lights on the frame answer a tap (Jason's playtest catch, Nov 30,
+   2026): a lit town that begs a tap and answers nothing under-communicates
+   the same way the old inn door did. The places below mirror drawRoads. */
+const ROAD_PLACES = [
+  { name: 'Capernaum', x: 92, y: 316 },
+  { name: 'The Jordan', x: 142, y: 264 },
+  { name: 'Nazareth', x: 250, y: 326 },
+  { name: 'Bethlehem', x: 248, y: 272 },
+  { name: 'Jerusalem', x: 250, y: 198 },
+];
+function roadsPlaceTap(px, py) {
+  let best = null, bd = 44;
+  for (const p of ROAD_PLACES) { const d = Math.hypot(px - p.x, py - p.y); if (d < bd) { bd = d; best = p; } }
+  if (!best) return;
+  const T = (t) => toast('Teddy: \u201C' + t + '\u201D', 5400);
+  if (best.name === 'Capernaum') T(S.litCapernaum
+    ? 'Capernaum \u2014 lit by Mark 1, opened and heard. A light is not a door, traveler; it is a testimony. It stays.'
+    : 'Capernaum still stands dark, traveler \u2014 Mark 1 has not been opened yet. The light comes by the opening.');
+  else if (best.name === 'Bethlehem') T(S.litBethlehem
+    ? 'Bethlehem \u2014 lit by Luke 2, opened and heard. A light is not a door, traveler; it is a testimony. It stays.'
+    : 'Bethlehem still stands dark, traveler \u2014 Luke 2 has not been opened yet. The light comes by the opening.');
+  else if (best.name === 'The Jordan') T(S.mk.bankSeen
+    ? 'The Jordan \u2014 you stood on its bank among the crowd, and saw him baptized. A witness does not forget that river.'
+    : 'The Jordan \u2014 the river where John baptizes. You have not stood on its bank yet, traveler.');
+  else if (best.name === 'Nazareth') T('Nazareth \u2014 the town the road to Bethlehem set out from. Some lights are starting lines, traveler.');
+  else if (best.name === 'Jerusalem') T('Jerusalem \u2014 drawn, where all roads meet, and not yet entered. Its season will come, traveler.');
+}
+let _roadsTapAt = 0;
+function roadsTapEvent(ev) {
+  const now = Date.now(); if (now - _roadsTapAt < 300) return; _roadsTapAt = now;
+  const c = $('mapcanvas'), r = c.getBoundingClientRect();
+  const src = (ev.changedTouches && ev.changedTouches[0]) || (ev.touches && ev.touches[0]) || ev;
+  const x = (src.clientX - r.left) * c.width / r.width, y = (src.clientY - r.top) * c.height / r.height;
+  roadsPlaceTap(x, y);
+}
+$('mapcanvas').addEventListener('click', roadsTapEvent);
+$('mapcanvas').addEventListener('touchend', (ev) => { ev.preventDefault(); roadsTapEvent(ev); });
 function switchQuest(q) {
   if (S.quest === q && (q === 'luke2' ? S.lukeStarted : S.mk.started)) { S.mode = 'play'; return; }
   S.posSave[S.quest] = { map: S.map, px: S.px, py: S.py, dir: S.dir };
