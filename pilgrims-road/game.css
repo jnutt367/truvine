@@ -102,3 +102,8 @@ button.held { background: #57431c !important; }
 #sky .note { margin-top: 16px; color: #b9a888; font-size: 14px; max-width: 520px; line-height: 1.5; }
 #sky .note.dim { color: #6a7590; font-size: 12.5px; margin-top: 8px; }
 #abtns .sing { width: 58px; height: 44px; font-size: 17px; color: #ffe9b0; }
+
+/* The Glory Pass: the takeover scenes */
+#glory { background: #04040a; text-align: center; padding: 18px; }
+#glorycanvas { background: #04040a; border: 1px solid #4a3a17; border-radius: 8px; width: min(94vw, 640px); height: auto; image-rendering: pixelated; }
+#glory .note.dim { color: #6a7590; font-size: 12.5px; margin-top: 10px; }

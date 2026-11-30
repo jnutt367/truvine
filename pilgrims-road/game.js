@@ -18,6 +18,24 @@
    - Doorways and exits (Jason's playtest catch, Nov 30): exits trigger by
      walking onto the mat — never by hunting for a button — and every
      doorway wears a lit threshold with its name shown when near.
+   - The Glory Pass (Jason, Nov 30): heaven-breaks-in moments — the angel
+     and the host in Luke 2, the baptism in Mark 1 — play as whole
+     takeover scenes in 80s reveal grammar, the Double Dribble cut-in:
+     the game steps aside, the scene plays, and the road is handed back
+     with the traveler standing where he stood. The ordinary is rendered
+     honestly ordinary first; then the glory at its true scale. The
+     scenes are pure presentation — they move no one and write no gate.
+   - Clear the Way (Jason, Nov 30, from his live play — he got stuck
+     between barriers): a traveler steps over, pushes aside, and asks
+     pardon — he does not fly. Loose props push one tile (Mark 1:3's own
+     verb); people stepped against for a breath step aside with a
+     pardon; and a traveler wedged against solids for three seconds
+     squeezes past to the nearest free tile his own feet could lawfully
+     reach — never across a wall, water, a locked gate, or a map edge.
+   - The Pulse toggle (Jason, Nov 30): the techno layer under the bed is
+     the listener's own choice — its own switch beside Sound, default
+     on, persisted. Off is the pure bed alone, untouched; the layer is
+     already zero in prayer and at the signature, and stays so.
    ============================================================ */
 (() => {
 'use strict';
@@ -41,12 +59,12 @@ function loadSave() {
 }
 function persist() {
   const data = { completed: S.completed, litBethlehem: S.litBethlehem, journal: S.journal, recallDone: S.recallDone,
-    markCompleted: S.mk.completed, litCapernaum: S.litCapernaum, markRecallDone: S.markRecallDone, soundOff: S.soundOff };
+    markCompleted: S.mk.completed, litCapernaum: S.litCapernaum, markRecallDone: S.markRecallDone, soundOff: S.soundOff, pulseOff: S.pulseOff };
   if (window.PRState && window.PRState.save) window.PRState.save(data); else { try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {} }
 }
 const saved = (window.PRState && window.PRState.load) ? window.PRState.load() : loadSave();
 const S = {
-  mode: 'title',            // title | opening | play | dialogue | chapter | map | menu | prayer | end | resting
+  mode: 'title',            // title | opening | play | dialogue | chapter | map | menu | prayer | end | resting | glory
   quest: 'luke2',           // the road the Traveler is on: 'luke2' | 'mark1'
   map: 'road',
   px: 14 * TILE, py: 3 * TILE, dir: 'down', moving: false, runHeld: false, animT: 0, pose: null, poseT: 0,
@@ -63,7 +81,11 @@ const S = {
   // Road Joys (crowned plan, Nov 30, 2026): transient states only — a fish
   // being carried, a carrier being accompanied. Never persisted as counts;
   // no joy is tallied anywhere. soundOff is a preference, not a tally.
-  fish: 0, cookedAt: null, cooking: null, carry: null, soundOff: false,
+  fish: 0, cookedAt: null, cooking: null, carry: null, soundOff: false, pulseOff: false,
+  // Clear the Way transients (never persisted): who the Traveler is
+  // stepped against, how long the wedge has held, and the squeeze-past
+  // step itself. pulseOff above IS persisted — a preference, not a tally.
+  _pushId: null, _pushT: 0, _wedgeT: 0, _settle: null, _yieldToastAt: 0, _settleToastAt: 0,
   sing: { on: false, step: 0, stepT: 0, lineI: 0, lineT: 0 },
   haul: { on: false, t: 0, spoke: false, gave: false },
   _trail: [], _carryDone: {}, _greetRot: 0, _ripT: 0, _sparkT: 0, sigUntil: 0,
@@ -78,6 +100,7 @@ if (saved) {
   S.journal = saved.journal || []; S.recallDone = !!saved.recallDone;
   S.mk.completed = !!saved.markCompleted; S.litCapernaum = !!saved.litCapernaum; S.markRecallDone = !!saved.markRecallDone;
   S.soundOff = !!saved.soundOff;
+  S.pulseOff = !!saved.pulseOff;
   if (S.completed) { S.witnessed = true; S.dawn = true; S.lukeStarted = true; S.lukeWordReady = true; S.chapRead.luke2 = true; }
   if (S.mk.completed) { S.mk.started = true; S.mk.bankSeen = true; S.mk.waited = true; S.mk.callsSeen = true; S.mk.doorwaySeen = true; S.mk.eveningSeen = true; S.mk.leperSeen = true; S.mk.wordReady = true; S.chapRead.mark1 = true; }
 }
@@ -228,6 +251,7 @@ const ENTITIES = [
   E('joseph', 'road', 16, 6, 'npc', { img: 'npc-joseph.png', h: 46, name: 'Joseph' }),
   E('bread', 'road', 11, 10, 'prop', { img: 'prop-bread.png', w: 24, label: 'a loaf of bread on a stone' }),
   E('fire-road', 'road', 18, 12, 'prop', { img: 'prop-fire.png', w: 40, label: 'a wayside fire', fire: true }),
+  E('branch-rd', 'road', 21, 13, 'prop', { img: 'prop-firewood.png', w: 30, label: 'a fallen branch', movable: true }),
   E('fire-gully', 'road', 10, 15, 'prop', { img: 'prop-fire.png', w: 40, label: 'a fire ring by the gully', fire: true, gully: true, sky: true }),
   E('carrier-lk', 'road', 16, 13, 'npc', { img: 'npc-traveler-2.png', h: 46, name: 'A traveler under a bundle', carrier: true, home: [16, 13], dest: [16, 9], cstate: 'waiting' }),
   E('innkeeper', 'bethlehem', 12, 5, 'npc', { img: 'npc-innkeeper.png', h: 48, name: 'The innkeeper' }),
@@ -236,10 +260,12 @@ const ENTITIES = [
   E('joseph-b', 'bethlehem', 19, 4, 'npc', { img: 'npc-joseph.png', h: 46, name: 'Joseph' }),
   E('trough', 'bethlehem', 18, 3, 'prop', { img: 'prop-trough.png', w: 58, label: 'the feeding trough' }),
   E('lamp-stable', 'bethlehem', 16, 3, 'prop', { img: 'prop-lamp.png', w: 17, label: 'a clay oil lamp' }),
+  E('basket-b', 'bethlehem', 20, 4, 'prop', { img: 'prop-mk-basket-tall.png', w: 26, label: 'a tall basket', movable: true }),
   E('shep1', 'bethlehem', 25, 6, 'npc', { img: 'npc-shepherd-1.png', h: 46, name: 'A shepherd', field: true }),
   E('shep2', 'bethlehem', 27, 8, 'npc', { img: 'npc-shepherd-2.png', h: 46, name: 'A shepherd', field: true }),
   E('fire-field', 'bethlehem', 26, 7, 'prop', { img: 'prop-fire.png', w: 40, label: 'the shepherds\u2019 fire', fire: true, sky: true }),
   E('carrier-mk', 'markroad', 15, 13, 'npc', { img: 'npc-traveler-1.png', h: 46, name: 'A traveler under a bundle', carrier: true, home: [15, 13], dest: [15, 18], cstate: 'waiting' }),
+  E('branch-mk', 'markroad', 20, 12, 'prop', { img: 'prop-firewood.png', w: 30, label: 'a fallen branch', movable: true }),
   E('star', 'bethlehem', 26, 1, 'prop', { img: 'prop-star.png', w: 30, label: 'the star', noInteract: true }),
   E('fire-square', 'bethlehem', 9, 13, 'prop', { img: 'prop-fire.png', w: 40, label: 'a fire in the square', fire: true, square: true }),
   // The Mark road
@@ -255,6 +281,7 @@ const ENTITIES = [
   E('crowd-j3', 'jordan', 16, 12, 'npc', { img: 'npc-mk-townsman.png', h: 46, name: 'One of the crowd' }),
   E('crowd-j4', 'jordan', 14, 13, 'npc', { img: 'npc-mk-townswoman.png', h: 46, name: 'One of the crowd' }),
   E('fire-camp', 'jordan', 5, 16, 'prop', { img: 'prop-fire.png', w: 40, label: 'a camp fire at the wilderness edge', fire: true, camp: true, sky: true }),
+  E('bucket-j', 'jordan', 8, 15, 'prop', { img: 'prop-bucket.png', w: 24, label: 'a water bucket', movable: true }),
   E('boat', 'galilee', 5, 8, 'prop', { img: 'prop-mk-boat.png', w: 118, label: 'a fishing boat', noInteract: true }),
   E('nets', 'galilee', 13, 13, 'prop', { img: 'prop-mk-nets.png', w: 46, label: 'fishing nets', noSolid: true }),
   E('jesus-shore', 'galilee', 9, 10, 'figure', { img: 'npc-mk-jesus.png', h: 48, name: '', noInteract: true }),
@@ -268,8 +295,8 @@ const ENTITIES = [
   E('crowd-e3', 'galilee', 22, 11, 'npc', { img: 'npc-mk-pilgrim-w.png', h: 46, name: 'One of the evening crowd' }),
   E('leper', 'galilee', 10, 16, 'npc', { img: 'npc-traveler-2.png', h: 46, name: 'A man with leprosy' }),
   E('jesus-leper', 'galilee', 11, 15, 'figure', { img: 'npc-mk-jesus.png', h: 48, name: '', noInteract: true }),
-  E('jars', 'galilee', 20, 13, 'prop', { img: 'prop-mk-jars.png', w: 30, label: 'water jars', noInteract: true }),
-  E('basket', 'galilee', 24, 13, 'prop', { img: 'prop-mk-basket-wide.png', w: 34, label: 'a basket', noInteract: true }),
+  E('jars', 'galilee', 20, 13, 'prop', { img: 'prop-mk-jars.png', w: 30, label: 'water jars', noInteract: true, movable: true }),
+  E('basket', 'galilee', 24, 13, 'prop', { img: 'prop-mk-basket-wide.png', w: 34, label: 'a basket', noInteract: true, movable: true }),
   E('fire-town', 'galilee', 25, 13, 'prop', { img: 'prop-fire.png', w: 40, label: 'a fire in the street', fire: true, town: true, sky: true }),
 ];
 function entVisible(e) {
@@ -288,6 +315,14 @@ function entVisible(e) {
 }
 ENTITIES.push(E('shep1s', 'bethlehem', 16, 5, 'npc', { img: 'npc-shepherd-1.png', h: 46, name: 'A shepherd' }));
 ENTITIES.push(E('shep2s', 'bethlehem', 20, 5, 'npc', { img: 'npc-shepherd-2.png', h: 46, name: 'A shepherd' }));
+/* CLEAR THE WAY: every movable prop remembers its home tile. Props are
+   set back on their home tiles at every map entry (gotoMap/switchQuest),
+   so a pushed jar can never seal a road across visits — no soft-lock
+   can persist past the walk that made it. */
+for (const e of ENTITIES) if (e.movable) { e.homeX = e.x; e.homeY = e.y; }
+function resetMovables() {
+  for (const e of ENTITIES) if (e.movable) { e.x = e.homeX; e.y = e.homeY; e.slide = null; }
+}
 function entityAt(tx, ty) {
   return ENTITIES.find(e => e.map === S.map && entVisible(e) && Math.floor(e.x) === tx && Math.floor(e.y) === ty && !e.noInteract);
 }
@@ -317,6 +352,179 @@ const PASSAGES = [ // lit thresholds that are passages, not map changes
   { map: 'galilee', x: 12, y: 11, w: 2, h: 1, label: 'The way into Capernaum' },
 ];
 function inRect(tx, ty, r) { return tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h; }
+
+/* ---------------- CLEAR THE WAY (Jason, Nov 30, 2026) ----------------
+   Born in his live play: he got stuck between barriers, and his word
+   was "we should be able to jump and or move things out of the way or
+   maybe it should be a clear the way action." Built in the Gospel-Verbs
+   spirit — a traveler steps over, pushes aside, and asks pardon; he
+   does not fly. Three layers:
+   1. CLEAR THE WAY — the context action pushes a loose prop (a fallen
+      branch, loose jars, a basket, a bucket) one tile the way the
+      Traveler faces. Mark 1:3's own verb: prepare the way, make the
+      paths straight. Only props flagged movable move; walls, water,
+      doors, fires, and quest furniture never do.
+   2. PEOPLE YIELD — an NPC the Traveler steps against for ~1 second
+      steps aside one tile with a small shuffle and a spoken pardon.
+      A person is never a permanent wall. (Carriers are excepted: a man
+      under a bundle has the CARRY conversation instead, and a carrier
+      on the move is never solid at all.)
+   3. THE SQUEEZE-PAST — held against solids for ~3 seconds without
+      moving, the Traveler settles to the nearest free tile his own feet
+      could lawfully reach: the search walks only passable ground, no
+      more than three tiles, and never lands on a threshold — so it
+      cannot cross a wall, deep water, the shut gully, a locked gate,
+      or a map edge, and the stillness gates are untouched by it. */
+function matTile(map, tx, ty) {
+  return EXITS.some(r => r.map === map && inRect(tx, ty, r))
+      || DOORMATS.some(r => r.map === map && r.x === tx && r.y === ty)
+      || PASSAGES.some(r => r.map === map && inRect(tx, ty, r));
+}
+/* Would every threshold on this map still be reachable from the
+   Traveler's feet if `prop` stood at (nx, ny)? People are not counted
+   as walls here — people yield; props and terrain are the seal risk. */
+function pathTargetsReachable(map, prop, nx, ny) {
+  const targets = new Set();
+  for (const r of EXITS) if (r.map === map) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) targets.add(x + ',' + y);
+  for (const r of DOORMATS) if (r.map === map) targets.add(r.x + ',' + r.y);
+  for (const r of PASSAGES) if (r.map === map) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) targets.add(x + ',' + y);
+  const blocked = (tx, ty) => {
+    if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return true;
+    if (solidAt(map, tx, ty) || isWade(map, tx, ty)) return true;
+    return ENTITIES.some(e => e.map === map && entVisible(e) && e.kind === 'prop' && e.id !== 'bread' && e.id !== 'star' && !e.noSolid
+      && Math.floor(e === prop ? nx : e.x) === tx && Math.floor(e === prop ? ny : e.y) === ty);
+  };
+  const sx = Math.floor((S.px + 10) / TILE), sy = Math.floor((S.py + 10) / TILE);
+  const seen = new Set([sx + ',' + sy]); const q = [[sx, sy]];
+  while (q.length) {
+    const [cx, cy] = q.shift();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ax = cx + dx, ay = cy + dy, k = ax + ',' + ay;
+      if (seen.has(k) || blocked(ax, ay)) continue;
+      seen.add(k); q.push([ax, ay]);
+    }
+  }
+  for (const t of targets) if (!seen.has(t)) return false;
+  return true;
+}
+function movableAt(tx, ty) {
+  return ENTITIES.find(e => e.movable && e.map === S.map && entVisible(e) && Math.floor(e.x) === tx && Math.floor(e.y) === ty);
+}
+function tryPush(e) {
+  if (e.slide) return;
+  const d = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[S.dir];
+  const nx = Math.floor(e.x) + d[0], ny = Math.floor(e.y) + d[1];
+  const refuse = (text) => say([teddy(text)]);
+  if (nx < 0 || ny < 0 || nx >= MW || ny >= MH || solidAt(S.map, nx, ny) || isWade(S.map, nx, ny))
+    return refuse('It will not move that way, traveler \u2014 the ground beyond is shut. Some things are cleared by going around them.');
+  if (matTile(S.map, nx, ny))
+    return refuse('Not there \u2014 a threshold is not a place to leave things. The doorway stays clear.');
+  const ptx = Math.floor((S.px + 10) / TILE), pty = Math.floor((S.py + 10) / TILE);
+  if (nx === ptx && ny === pty)
+    return refuse('You are standing in its way yourself, traveler.');
+  const occ = ENTITIES.find(o => o !== e && o.map === S.map && entVisible(o) && Math.floor(o.x) === nx && Math.floor(o.y) === ny);
+  if (occ)
+    return refuse(occ.kind === 'prop'
+      ? 'Something already rests there. One thing at a time \u2014 and the road stays passable.'
+      : 'Someone stands there, traveler. The way is cleared by asking, not by pushing.');
+  if (!pathTargetsReachable(S.map, e, nx, ny))
+    return refuse('Best leave it where it lies \u2014 pushed there, it would shut the road behind us. A clearing that seals the way is no clearing at all.');
+  e.slide = { x0: e.x, y0: e.y, x1: nx, y1: ny, t: 0, dur: 0.18 };
+  plip(130, 0.035, 0.08);
+}
+/* Slides (a pushed prop, a yielding neighbor) run off the main loop,
+   in every mode, so nothing is ever left standing between tiles. */
+function slideTick(dt) {
+  for (const e of ENTITIES) {
+    if (!e.slide) continue;
+    e.slide.t += dt;
+    const k = Math.min(1, e.slide.t / e.slide.dur), s = k * k * (3 - 2 * k);
+    e.x = e.slide.x0 + (e.slide.x1 - e.slide.x0) * s;
+    e.y = e.slide.y0 + (e.slide.y1 - e.slide.y0) * s;
+    if (k >= 1) { e.x = e.slide.x1; e.y = e.slide.y1; e.slide = null; }
+  }
+}
+const YIELD_LINES = ['Pardon me, friend.', 'After you, traveler.', 'The road is wide enough for two.'];
+function npcFreeTile(tx, ty, self) {
+  if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return false;
+  if (solidAt(S.map, tx, ty) || isWade(S.map, tx, ty)) return false;
+  if (matTile(S.map, tx, ty)) return false;   // no one is shuffled onto a threshold
+  if (ENTITIES.some(o => o !== self && o.map === S.map && entVisible(o) && Math.floor(o.x) === tx && Math.floor(o.y) === ty)) return false;
+  const bx0 = Math.floor(S.px / TILE), bx1 = Math.floor((S.px + 19) / TILE), by0 = Math.floor(S.py / TILE), by1 = Math.floor((S.py + 19) / TILE);
+  if (tx >= bx0 && tx <= bx1 && ty >= by0 && ty <= by1) return false;   // never onto the Traveler's own ground
+  return true;
+}
+function yieldNPC(e, dirx, diry) {
+  const tx = Math.floor(e.x), ty = Math.floor(e.y);
+  const perp = dirx !== 0 ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]];
+  for (const [cx, cy] of [perp[0], perp[1], [dirx, diry]]) {   // aside first — a step sideways, not a shove backward
+    const ax = tx + cx, ay = ty + cy;
+    if (!npcFreeTile(ax, ay, e)) continue;
+    e.slide = { x0: e.x, y0: e.y, x1: ax, y1: ay, t: 0, dur: 0.3 };
+    e._yieldCd = S.time + 2.5;
+    if (S.time - S._yieldToastAt > 4) {
+      S._yieldToastAt = S.time;
+      toast((e.name || 'A traveler') + ': \u201C' + YIELD_LINES[Math.floor(Math.random() * YIELD_LINES.length)] + '\u201D');
+    }
+    return true;
+  }
+  return false;
+}
+/* The squeeze-past: nearest free tile within three steps, over ground
+   the Traveler's own feet could lawfully cross — solidAt already holds
+   the shut gully and every locked terrain gate, exits and mats are
+   refused as landing tiles, and the search never leaves the map. */
+function settleStep() {
+  const sx = Math.floor((S.px + 10) / TILE), sy = Math.floor((S.py + 10) / TILE);
+  const pathFree = (tx, ty) => !solidAt(S.map, tx, ty) && !isWade(S.map, tx, ty) && !entSolidAt(tx, ty);
+  const landFree = (tx, ty) => pathFree(tx, ty) && !matTile(S.map, tx, ty)
+    && !ENTITIES.some(e => e.map === S.map && entVisible(e) && Math.floor(e.x) === tx && Math.floor(e.y) === ty);
+  const seen = new Map([[sx + ',' + sy, 0]]); const q = [[sx, sy]];
+  let best = null;
+  while (q.length && !best) {
+    const [cx, cy] = q.shift(); const d = seen.get(cx + ',' + cy);
+    if (d >= 3) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ax = cx + dx, ay = cy + dy, k = ax + ',' + ay;
+      if (ax < 0 || ay < 0 || ax >= MW || ay >= MH || seen.has(k) || !pathFree(ax, ay)) continue;
+      seen.set(k, d + 1);
+      if (landFree(ax, ay)) { best = [ax, ay]; break; }
+      q.push([ax, ay]);
+    }
+  }
+  if (!best) return;
+  S._settle = { x0: S.px, y0: S.py, x1: best[0] * TILE + 6, y1: best[1] * TILE + 6, t: 0, dur: 0.32 };
+  if (S.time - S._settleToastAt > 6) { S._settleToastAt = S.time; toast('You squeeze past, careful and quiet.'); }
+}
+/* Per-frame bookkeeping while the Traveler intends to move but the
+   world says no: who is the bar (a person yields at ~1s), and how long
+   has the wedge held (the squeeze-past answers at ~3s)? */
+function stuckWork(dt, v, dx, dy, ox, oy) {
+  if (S.px !== ox || S.py !== oy) { S._pushId = null; S._pushT = 0; S._wedgeT = 0; return; }
+  let blocker = null;
+  const tries = [];
+  if (v.x) tries.push([ox + dx, oy]);
+  if (v.y) tries.push([ox, oy + dy]);
+  outer:
+  for (const [bx, by] of tries) {
+    for (const e of ENTITIES) {
+      if (e.map !== S.map || !entVisible(e) || e.kind !== 'npc' || e.carrier || e.slide) continue;
+      if (S.time < (e._yieldCd || 0)) continue;
+      const etx = Math.floor(e.x), ety = Math.floor(e.y);
+      if (Math.floor(bx / TILE) <= etx && etx <= Math.floor((bx + 19) / TILE)
+        && Math.floor(by / TILE) <= ety && ety <= Math.floor((by + 19) / TILE)) { blocker = e; break outer; }
+    }
+  }
+  if (blocker) {
+    if (S._pushId === blocker.id) S._pushT += dt; else { S._pushId = blocker.id; S._pushT = dt; }
+    if (S._pushT >= 1.0) {
+      const dirx = v.x ? Math.sign(v.x) : 0, diry = v.x ? 0 : Math.sign(v.y);
+      if (yieldNPC(blocker, dirx, diry)) { S._pushId = null; S._pushT = 0; }
+    }
+  } else { S._pushId = null; S._pushT = 0; }
+  S._wedgeT += dt;
+  if (S._wedgeT >= 3) { S._wedgeT = 0; settleStep(); }
+}
 
 /* ---------------- DOM ---------------- */
 const $ = id => document.getElementById(id);
@@ -435,15 +643,15 @@ function stableVisit() {
 }
 function witnessScene() {
   S.witnessed = true; persist();
-  say([
-    teddy('The field was dark, and ordinary, and quiet \u2014 shepherds keeping watch by night over their flock. And then the glory of the Lord shone around them.'),
-    scripture('The angel of the Lord', T.angel_1, 'Luke 2:10'),
-    scripture('The angel of the Lord', T.angel_2, 'Luke 2:11'),
-    scripture('The angel of the Lord', T.angel_3, 'Luke 2:12'),
-    scripture('A multitude of the heavenly army', T.host, 'Luke 2:14'),
-    scripture('The shepherds', T.shepherds, 'Luke 2:15'),
-    teddy('The light faded. The field was just a field again \u2014 and the shepherds were already running for the town. Go with them, traveler. To the stable.'),
-  ], () => setObjective('Return to the stable behind the inn.'));
+  // The Glory Pass: the field, the angel, and the host now play as a whole
+  // takeover scene (see the glory section below); the shepherds' own words
+  // and Teddy's closing follow it, back on the road.
+  startGlory('luke', () => {
+    say([
+      scripture('The shepherds', T.shepherds, 'Luke 2:15'),
+      teddy('The blaze settled, but the field kept the light \u2014 and the shepherds were already running for the town. Go with them, traveler. To the stable.'),
+    ], () => setObjective('Return to the stable behind the inn.'));
+  });
 }
 function openWordBeat() {
   S.lukeWordReady = true;
@@ -502,15 +710,14 @@ function johnTalk() {
 function baptismScene() {
   if (S.mk.bankSeen) return;
   S.mk.bankSeen = true; persist();
-  say([
-    teddy('The bank of the Jordan. All the country of Judea and all those of Jerusalem have come out \u2014 and you stand where they stood: in the crowd, at the edge of the water. John is preaching:'),
-    scripture('John', TM.m1_7_8, 'Mark 1:7\u20138'),
-    teddy('And then \u2014 one comes down into the water who has no sin to confess. You see it from the bank, the way the crowd saw it:'),
-    scripture('Mark 1:9', TM.m1_9, 'Mark 1:9'),
-    scripture('Mark 1:10', TM.m1_10, 'Mark 1:10'),
-    scripture('A voice from the sky', TM.m1_11_spoken, 'Mark 1:11'),
-    teddy('And immediately the Spirit drives him out into the wilderness \u2014 forty days. You do not follow, traveler. There is no room beside that forty days, and a witness does not invent one. Wait instead: the camp at the south-west, by the wilderness edge. Pray there, and rest, and let the word come down the road in its time.'),
-  ], () => setObjective('Wait at the camp by the wilderness edge \u2014 pray, then rest.'));
+  // The Glory Pass: the baptism plays as a whole takeover scene (see the
+  // glory section below); Teddy's wilderness closing follows it, back on
+  // the bank.
+  startGlory('mark', () => {
+    say([
+      teddy('And immediately the Spirit drives him out into the wilderness \u2014 forty days. You do not follow, traveler. There is no room beside that forty days, and a witness does not invent one. Wait instead: the camp at the south-west, by the wilderness edge. Pray there, and rest, and let the word come down the road in its time.'),
+    ], () => setObjective('Wait at the camp by the wilderness edge \u2014 pray, then rest.'));
+  });
 }
 function callsScene() {
   if (S.mk.callsSeen) return;
@@ -721,6 +928,8 @@ function switchQuest(q) {
   if (S.quest === q && (q === 'luke2' ? S.lukeStarted : S.mk.started)) { S.mode = 'play'; return; }
   S.posSave[S.quest] = { map: S.map, px: S.px, py: S.py, dir: S.dir };
   S.quest = q;
+  S._pushId = null; S._pushT = 0; S._wedgeT = 0; S._settle = null;
+  resetMovables();           // a road re-entered is a road as it was made (the `back` branches below set the map directly)
   const back = S.posSave[q];
   if (q === 'mark1') {
     if (!S.mk.started) { gotoMap('markroad', 14, 3, 'down'); S.mode = 'play'; markGateDialogue(); }
@@ -1176,11 +1385,14 @@ function facingTile() {
   return [cx + d[0], cy + d[1]];
 }
 function interact() {
+  if (S.mode === 'glory') { skipGlory(); return; }
   if (S.mode === 'dialogue') { if (dlg && dlg.choice) { chooseOption(dlg.choice.sel); return; } dlgAdvance(); return; }
   if (S.mode === 'prayer') { if (prayerT > 1.2) endPrayer(); return; }
   if (S.mode === 'sky') { closeSky(); return; }
   if (S.mode !== 'play') return;
   const [fx, fy] = facingTile();
+  const mv = movableAt(fx, fy);
+  if (mv) { tryPush(mv); return; }   // CLEAR THE WAY: a loose thing in the path is pushed, not talked to
   const e = entityAt(fx, fy) || entityAt(Math.floor((S.px + 10) / TILE), Math.floor((S.py + 10) / TILE));
   if (!e) { waterAction(); return; }
   if (e.carrier) { carrierTalk(e); return; }
@@ -1224,7 +1436,9 @@ function interact() {
    Three-state mix, computed per frame in mixTick: full / ducked under
    words / stilled (prayer, and the signature moments, where the layer is
    zero and the standalone signature clip stands alone). The Sound toggle
-   silences bed + layer together; it never touches the chapter audio. */
+   silences bed + layer together; it never touches the chapter audio.
+   The Pulse toggle (Jason's refinement) governs the layer alone: off,
+   the bed plays pure and untouched, exactly as mastered. */
 const BED_BPM = 79, BED_BEAT = 60 / BED_BPM;
 let AC = null, layerGain = null, noiseBuf = null, bedWanted = false, layerBeat = -1;
 const bedEl = $('bed');
@@ -1267,9 +1481,11 @@ function mixTick(dt) {
   if (!bedWanted) return;
   let bedT = 0.9, layT = 0.3;
   if (S.soundOff) { bedT = 0; layT = 0; }
+  else if (S.mode === 'glory') { bedT = glory ? glory.mixBed : 0.3; layT = 0; }   // the techno layer falls away for the whole scene; the bed carries it
   else if (S.time < S.sigUntil || S.mode === 'prayer') { bedT = 0.08; layT = 0; }
   else if (S.sing.on) { bedT = 0.55; layT = 0; }
   else if (S.mode === 'dialogue' || S.mode === 'chapter' || S.mode === 'menu' || S.mode === 'map' || S.mode === 'sky') { bedT = 0.35; layT = 0.08; }
+  if (S.pulseOff) layT = 0;   // the Pulse toggle: the listener's own switch — the bed is never touched by it
   if (!bedEl.paused) bedEl.volume += (bedT - bedEl.volume) * Math.min(1, dt * 2.5);
   if (layerGain && AC) layerGain.gain.setTargetAtTime(layT, AC.currentTime, 0.25);
 }
@@ -1278,7 +1494,25 @@ function toggleSound() {
   S.soundOff = !S.soundOff; persist(); soundLabel();
   if (S.soundOff) { bedEl.pause(); if (humOsc && humGain && AC) humGain.gain.setTargetAtTime(0, AC.currentTime, 0.05); }
   else if (bedWanted) bedEl.play().catch(() => {});
+  // A glory scene's reading is game sound, not the chapter panel: muting
+  // stills it, and the scene carries on by its timers from the same story
+  // beat. (The chapter audio is never touched, here or anywhere.)
+  if (glory && glory.kind === 'luke' && S.soundOff && glory.audioLive) {
+    try { gloryAudio.pause(); } catch (e) {}
+    glory.audioLive = false; glory.timerMode = true; glory.fallbackT0 = glory.t - Math.max(0, glory.st);
+  }
   toast(S.soundOff ? 'Sound off. The road is quiet.' : 'Sound on.');
+}
+/* The Pulse toggle (Jason's refinement, Nov 30): the techno layer is the
+   listener's choice, its own switch beside Sound. On = bed + layer as
+   crowned; off = the pure bed alone, untouched. It is persisted like
+   soundOff, and it reaches nothing else — not the bed, not the chapter
+   audio, not prayer's stilling, not the signature (the layer is already
+   zero in those states; with Pulse off it is simply always zero). */
+function pulseLabel() { $('btn-pulse').textContent = S.pulseOff ? 'Pulse: Off' : 'Pulse: On'; }
+function togglePulse() {
+  S.pulseOff = !S.pulseOff; persist(); pulseLabel();
+  toast(S.pulseOff ? 'Pulse off \u2014 the bed alone, as it was made.' : 'Pulse on \u2014 a light beat under the bed.');
 }
 
 /* ---------------- input: keyboard + touch + gamepad ---------------- */
@@ -1338,6 +1572,8 @@ function singHeld() { return !!(keys['h'] || touch.sing || pad.sing); }
 function gotoMap(name, tx, ty, dir) {
   tended.clear();            // a tended fire stays tended for that visit only
   S.cooking = null; S.cookedAt = null;
+  S._pushId = null; S._pushT = 0; S._wedgeT = 0; S._settle = null;
+  resetMovables();           // pushed props stand home again on a fresh entry — no seal outlives its walk
   if (S.sing.on) stopSing();
   releaseCarrierHome();      // leaving the road ends the carrying, kindly and silently
   S.map = name; S.px = tx * TILE; S.py = ty * TILE; S.dir = dir;
@@ -1393,6 +1629,16 @@ function haulTarget() {
 }
 function update(dt) {
   if (S.mode !== 'play') return;
+  /* THE SQUEEZE-PAST, mid-step: a small settle, not a teleport — the
+     feet stay down and the world waits a breath. */
+  if (S._settle) {
+    const st = S._settle; st.t += dt;
+    const k = Math.min(1, st.t / st.dur), sm = k * k * (3 - 2 * k);
+    S.px = st.x0 + (st.x1 - st.x0) * sm; S.py = st.y0 + (st.y1 - st.y0) * sm;
+    S.moving = false;
+    if (k >= 1) { S.px = st.x1; S.py = st.y1; S._settle = null; }
+    return;
+  }
   /* MEND & HAUL: while the action is held facing the nets, the hands are
      on the rope and the feet stay planted. Releasing rests the work where
      it is — there is no meter, no finished net, no tally. */
@@ -1432,13 +1678,15 @@ function update(dt) {
   if (S.moving) {
     const len = Math.hypot(v.x, v.y) || 1;
     const dx = v.x / len * sp * dt, dy = v.y / len * sp * dt;
+    const ox = S.px, oy = S.py;
     if (!boxHits(S.px + dx, S.py)) S.px += dx;
     if (!boxHits(S.px, S.py + dy)) S.py += dy;
     S.px = Math.max(0, Math.min(MW * TILE - 20, S.px)); S.py = Math.max(0, Math.min(MH * TILE - 20, S.py));
     S.animT += dt * (v.run && !wad ? 1.9 : 1);
     if (wad) { S._ripT += dt; if (S._ripT > 0.3) { S._ripT = 0; fx.push({ type: 'ring', map: S.map, x: (S.px + 10) / TILE, y: (S.py + 20) / TILE, t: 0 }); if (Math.random() < 0.5) plip(280, 0.015, 0.06); } }
     triggers();
-  }
+    stuckWork(dt, v, dx, dy, ox, oy);   // PEOPLE YIELD + the squeeze-past keep their own clocks
+  } else { S._pushId = null; S._pushT = 0; S._wedgeT = 0; }
 }
 
 /* ---------------- rendering ---------------- */
@@ -1553,7 +1801,450 @@ function draw() {
   if (S.map === 'road') { S._duskA = S._duskA || 0; const target = (S.dusk && !S.dawn) ? 0.44 : 0; S._duskA += (target - S._duskA) * 0.02; if (S._duskA > 0.01) { ctx.fillStyle = 'rgba(10,10,52,' + S._duskA.toFixed(3) + ')'; ctx.fillRect(0, 0, cv.width, cv.height); } }
   if (S.map === 'galilee') { S._duskG = S._duskG || 0; const target = S.mk.dusk ? 0.38 : 0; S._duskG += (target - S._duskG) * 0.02; if (S._duskG > 0.01) { ctx.fillStyle = 'rgba(10,10,52,' + S._duskG.toFixed(3) + ')'; ctx.fillRect(0, 0, cv.width, cv.height); } }
   if (S.map === 'jordan' && entVisible(ENTITIES.find(e => e.id === 'jesus-jordan'))) { const g = ctx.createRadialGradient(21 * TILE + 16, 10 * TILE + 8, 4, 21 * TILE + 16, 10 * TILE + 8, 110); g.addColorStop(0, 'rgba(255,240,190,0.34)'); g.addColorStop(1, 'rgba(255,240,190,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height); }
-  if (S.witnessed && S.map === 'bethlehem') { const g = ctx.createRadialGradient(26 * TILE + 16, 1 * TILE, 4, 26 * TILE + 16, 1 * TILE, 90); g.addColorStop(0, 'rgba(255,230,150,0.30)'); g.addColorStop(1, 'rgba(255,230,150,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height); }
+  if (S.witnessed && S.map === 'bethlehem') { const g = ctx.createRadialGradient(26 * TILE + 16, 1 * TILE, 4, 26 * TILE + 16, 1 * TILE, 90); g.addColorStop(0, 'rgba(255,230,150,0.30)'); g.addColorStop(1, 'rgba(255,230,150,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+    // the field keeps the light (Glory Pass): a soft afterglow rests over
+    // the shepherds' field for the rest of the night — it does not snap back
+    const g2 = ctx.createRadialGradient(26 * TILE, 8 * TILE, 10, 26 * TILE, 8 * TILE, 190); g2.addColorStop(0, 'rgba(255,226,160,0.13)'); g2.addColorStop(1, 'rgba(255,226,160,0)'); ctx.fillStyle = g2; ctx.fillRect(23 * TILE, 0, 7 * TILE, cv.height); }
+}
+
+/* ---------------- the Glory Pass: heaven breaks in ----------------
+   Jason's staging law (Nov 30, 2026): "The field was dark, and ordinary,
+   and quiet — shepherds keeping watch by night over their flock. And
+   then the glory of the Lord shone around them… when things like this
+   happen it should look and sound like the great event that IT IS."
+   His shape: the 80s video-game reveal, named by him as the Double
+   Dribble dunk cut-in — the game flows, a whole scene comes in and
+   plays, then the game hands the road back with the traveler standing
+   where he stood. Grammar: freeze → flash + rays → fanfare (the tada)
+   → the revealed thing centered and glowing, held → the world resumes,
+   marked by the light. Luke's order at full weight: glory → TERRIBLE
+   fear → the angel's reassurance → joy.
+
+   The Luke reading: after the tada, Teddy reads Luke 2:8–14 aloud over
+   the scene, sliced from the very file the chapter panel streams — the
+   voice-gated luke:2 master on R2. The slice boundaries were MEASURED
+   on that served file (build/measure_luke2_slice.py: faster-whisper
+   word timestamps aligned to the game's verbatim WEB text; 96.5% of the
+   chapter's words aligned). The slice plays on its OWN audio element,
+   built for this scene alone: it has no path to chapHeard, and the
+   chapter still completes whole — read or heard in full, in the panel —
+   exactly as before. 0 new TTS; the voice is the master's own.
+
+   The scenes are pure presentation: they write no quest flag (the two
+   story flags — witnessed, bankSeen — are set by the scene functions
+   before the cut, as they always were), move no one, and touch no
+   stillness gate. */
+const GLORY_SLICE = { in: 55.10, out: 108.30 };   // seconds in the served luke-2.mp3: v8's first word − a breath, to v14's last word + its decay
+const gloryAudio = new Audio();
+gloryAudio.preload = 'auto';
+let glory = null;
+gloryAudio.addEventListener('playing', () => { if (glory && glory.kind === 'luke' && !glory.timerMode) glory.audioLive = true; });
+
+function startGlory(kind, onDone) {
+  if (S.sing.on) stopSing();
+  glory = { kind, t: 0, st: -1, phase: 'ordinary', onDone, ended: false,
+            audioLive: false, timerMode: false, playTried: false, fallbackT0: 0,
+            sliceDone: false, settleT0: 0, mixBed: 0.16, flashA: 0, presence: 0,
+            fear: 0, hostA: 0, sparks: [], audio: gloryAudio };
+  S.mode = 'glory';
+  $('glory').className = 'overlay show';
+  if (kind === 'luke' && !S.soundOff) { try { gloryAudio.src = CFG.audioUrl; } catch (e) {} }
+}
+function endGlory() {
+  if (!glory || glory.ended) return;
+  glory.ended = true;
+  try { gloryAudio.pause(); } catch (e) {}
+  $('glory').className = 'overlay';
+  const cb = glory.onDone; glory = null;
+  S.mode = 'play';
+  if (cb) cb();
+}
+function skipGlory() { if (glory && glory.t > 0.6) endGlory(); }
+
+/* The fanfare — the tada. A bright C-major arpeggio and chord swell,
+   synthesized live (no file, no generation); Mark's is rooted deeper,
+   a voice out of the sky rather than a shout over a field. */
+function fanfare(deep) {
+  if (!AC || S.soundOff) return;
+  try {
+    const t0 = AC.currentTime + 0.02;
+    const master = AC.createGain(); master.gain.value = 0.5; master.connect(AC.destination);
+    const notes = deep ? [130.81, 196.00, 261.63, 329.63, 392.00, 523.25] : [261.63, 329.63, 392.00, 523.25, 659.25];
+    notes.forEach((f, i) => {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      const ts = t0 + i * 0.07;
+      g.gain.setValueAtTime(0, ts); g.gain.linearRampToValueAtTime(0.16, ts + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ts + 1.5);
+      o.connect(g); g.connect(master); o.start(ts); o.stop(ts + 1.6);
+    });
+    [523.25, 659.25, 783.99].forEach(f => {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.05, t0 + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.4);
+      o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 2.5);
+    });
+  } catch (e) { /* the light still speaks */ }
+}
+function voiceTone() {
+  if (!AC || S.soundOff) return;
+  try {
+    const t0 = AC.currentTime + 0.02;
+    [65.41, 98.00, 130.81].forEach((f, i) => {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const peak = i === 0 ? 0.11 : 0.06;
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(peak, t0 + 0.9);
+      g.gain.setValueAtTime(peak, t0 + 3.4); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 5.2);
+      o.connect(g); g.connect(AC.destination); o.start(t0); o.stop(t0 + 5.3);
+    });
+  } catch (e) { /* the words still stand */ }
+}
+
+/* Luke phases ride the story clock st — seconds of the reading itself
+   (audio time − slice in; the timer fallback keeps the same clock). The
+   marks are the measured verse boundaries: freeze in the breath before
+   "Behold" (v9, st 7.39), reassurance at v10 (15.79), the host appears
+   at v13 (39.97) and sings at v14 (47.05), the reading ends at 53.20. */
+function lukePhase(gr) {
+  if (gr.sliceDone) return 'settle';
+  const st = gr.st;
+  if (st < 6.70) return 'ordinary';
+  if (st < 7.39) return 'freeze';
+  if (st < 9.20) return 'reveal';
+  if (st < 15.79) return 'fear';
+  if (st < 39.97) return 'comfort';
+  return 'host';
+}
+function markPhase(t) {
+  if (t < 3.4) return 'ordinary';
+  if (t < 10.0) return 'preach';
+  if (t < 14.6) return 'descent';
+  if (t < 15.3) return 'freeze';
+  if (t < 20.3) return 'reveal';
+  if (t < 26.3) return 'voice';
+  return 'settle';
+}
+function gloryTick(dt) {
+  const gr = glory; if (!gr) return;
+  gr.t += dt;
+  const prev = gr.phase;
+  if (gr.kind === 'luke') {
+    if (!gr.audioLive && !gr.timerMode) {
+      if (gr.t >= 1.2 && !gr.playTried && !S.soundOff) {
+        gr.playTried = true;
+        try { gloryAudio.currentTime = GLORY_SLICE.in; const p = gloryAudio.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+      }
+      if (gr.t >= 6) { gr.timerMode = true; gr.fallbackT0 = gr.t; }
+    }
+    if (gr.audioLive && !gr.sliceDone) {
+      gr.st = gloryAudio.currentTime - GLORY_SLICE.in;
+      if (gloryAudio.currentTime >= GLORY_SLICE.out) { gr.sliceDone = true; try { gloryAudio.pause(); } catch (e) {} }
+    } else if (gr.timerMode && !gr.sliceDone) {
+      gr.st = gr.t - gr.fallbackT0;
+      if (gr.st >= GLORY_SLICE.out - GLORY_SLICE.in) gr.sliceDone = true;
+    }
+    gr.phase = lukePhase(gr);
+    if (gr.phase === 'settle' && !gr.settleT0) gr.settleT0 = gr.t;
+    if (gr.phase === 'reveal' && prev !== 'reveal') fanfare(false);
+    const st = gr.st;
+    gr.flashA = gr.phase === 'reveal' ? Math.max(0, 1 - (st - 7.39) / 1.05) : 0;
+    if (gr.sliceDone) { const k = Math.min(1, (gr.t - gr.settleT0) / 3); gr.presence = 1 - 0.15 * k; gr.fear = 0.45 * (1 - k); gr.hostA = 1 - 0.2 * k; }
+    else if (st >= 7.39) {
+      gr.presence = Math.min(1, (st - 7.39) / 1.2);
+      gr.fear = Math.min(1, (st - 7.39) / 1.1);
+      if (st >= 15.79 && st < 39.97) gr.fear = 1 - 0.55 * Math.min(1, (st - 15.79) / 4);
+      else if (st >= 39.97) { gr.fear = 0.45; gr.hostA = Math.min(1, (st - 39.97) / 2.2); }
+    }
+    gr.mixBed = { ordinary: 0.16, freeze: 0.08, reveal: 0.95, fear: 0.5, comfort: 0.4, host: 0.62, settle: 0.35 }[gr.phase];
+    if (gr.phase === 'settle' && gr.t - gr.settleT0 > 4.6) { endGlory(); return; }
+  } else {
+    gr.phase = markPhase(gr.t);
+    if (gr.phase === 'reveal' && prev !== 'reveal') fanfare(true);
+    if (gr.phase === 'voice' && prev !== 'voice') voiceTone();
+    gr.flashA = gr.phase === 'reveal' ? Math.max(0, 1 - (gr.t - 15.3) / 1.05) : 0;
+    gr.presence = gr.phase === 'reveal' || gr.phase === 'voice' || gr.phase === 'settle' ? 1 : 0;
+    gr.mixBed = { ordinary: 0.22, preach: 0.3, descent: 0.42, freeze: 0.08, reveal: 0.95, voice: 0.5, settle: 0.35 }[gr.phase];
+    if (gr.t > 30.6) { endGlory(); return; }
+  }
+  if ((gr.phase === 'reveal' || gr.phase === 'host') && Math.random() < dt * 14) {
+    gr.sparks.push({ x: 40 + Math.random() * 400, y: 30 + Math.random() * 200, t: 0, ph: Math.random() * 6.28 });
+  }
+  for (let i = gr.sparks.length - 1; i >= 0; i--) { gr.sparks[i].t += dt; if (gr.sparks[i].t > 1.6) gr.sparks.splice(i, 1); }
+}
+
+/* ---------------- glory rendering (480×360, the scene's own frame) ---------------- */
+const gloryCv = $('glorycanvas'), gtx = gloryCv.getContext('2d');
+function wrapText(g, text, maxW) {
+  const words = text.split(' '); const lines = []; let cur = '';
+  for (const w of words) { const t2 = cur ? cur + ' ' + w : w; if (g.measureText(t2).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t2; }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function gloryCaption(g, who, text) {
+  const bandH = 76;
+  g.fillStyle = 'rgba(5,4,12,0.85)'; g.fillRect(0, 360 - bandH, 480, bandH);
+  g.fillStyle = 'rgba(217,164,65,0.8)'; g.fillRect(0, 360 - bandH, 480, 1);
+  g.textAlign = 'left'; g.font = '10px Georgia'; g.fillStyle = '#d9a441';
+  g.fillText(who.toUpperCase(), 16, 360 - bandH + 16);
+  g.font = 'italic 14.5px Georgia';
+  let lines = wrapText(g, text, 448);
+  if (lines.length > 3) { g.font = 'italic 13px Georgia'; lines = wrapText(g, text, 448); }
+  g.fillStyle = '#f7ecd2';
+  lines.slice(0, 3).forEach((ln, i) => g.fillText(ln, 16, 360 - bandH + 37 + i * 17));
+}
+function gImg(g, name, cx, baseY, h) {
+  const im = img(name); if (im.naturalWidth === 0) return;
+  const w = h * im.naturalWidth / im.naturalHeight;
+  g.drawImage(im, cx - w / 2, baseY - h, w, h);
+}
+/* A figure of light: no portrait exists for the angel, and none is
+   invented — the glory itself is the figure: a radiant form, head and
+   robe, drawn in light the way the text gives him: shining. */
+function lightFigure(g, x, y, h, a) {
+  if (a <= 0) return;
+  const gr2 = g.createRadialGradient(x, y - h * 0.55, 2, x, y - h * 0.55, h * 0.95);
+  gr2.addColorStop(0, 'rgba(255,244,205,' + (0.5 * a).toFixed(2) + ')'); gr2.addColorStop(1, 'rgba(255,244,205,0)');
+  g.fillStyle = gr2; g.beginPath(); g.arc(x, y - h * 0.55, h * 0.95, 0, 7); g.fill();
+  g.save(); g.globalAlpha = a;
+  const grad = g.createLinearGradient(x, y - h, x, y);
+  grad.addColorStop(0, '#fffbe8'); grad.addColorStop(1, '#f3d98a');
+  g.fillStyle = grad;
+  const w = h * 0.34;
+  g.beginPath();
+  g.moveTo(x - w * 0.30, y - h * 0.84);
+  g.quadraticCurveTo(x, y - h * 0.92, x + w * 0.30, y - h * 0.84);
+  g.lineTo(x + w * 0.52, y); g.lineTo(x - w * 0.52, y); g.closePath(); g.fill();
+  g.beginPath(); g.arc(x, y - h * 0.92, h * 0.075, 0, 7); g.fill();
+  g.restore();
+}
+function lightRays(g, x, y, R, n, a, rot) {
+  if (a <= 0) return;
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < n; i++) {
+    const ang = rot + i * (Math.PI * 2 / n);
+    g.fillStyle = 'rgba(255,230,160,' + (a * (0.5 + 0.5 * Math.sin(i * 2.7))).toFixed(3) + ')';
+    g.beginPath(); g.moveTo(x, y);
+    g.lineTo(x + Math.cos(ang - 0.05) * R, y + Math.sin(ang - 0.05) * R);
+    g.lineTo(x + Math.cos(ang + 0.05) * R, y + Math.sin(ang + 0.05) * R);
+    g.closePath(); g.fill();
+  }
+  g.restore();
+}
+function drawSparks(g, gr) {
+  for (const s of gr.sparks) {
+    const a = Math.sin(Math.min(1, s.t / 1.6) * Math.PI) * (0.5 + 0.5 * Math.sin(gr.t * 7 + s.ph));
+    g.fillStyle = 'rgba(255,236,180,' + (0.85 * Math.max(0, a)).toFixed(2) + ')';
+    g.fillRect(s.x - 1, s.y - 3, 2, 6); g.fillRect(s.x - 3, s.y - 1, 6, 2);
+  }
+}
+function gloryFade(g, gr) {
+  let fade = 0;
+  if (gr.t < 1.1) fade = 1 - gr.t / 1.1;
+  if (gr.kind === 'luke' && gr.phase === 'settle' && gr.settleT0) fade = Math.max(fade, Math.min(1, Math.max(0, (gr.t - gr.settleT0 - 3.4) / 1.2)));
+  if (gr.kind === 'mark') fade = Math.max(fade, Math.min(1, Math.max(0, (gr.t - 29.4) / 1.2)));
+  if (fade > 0) { g.fillStyle = 'rgba(0,0,0,' + fade.toFixed(3) + ')'; g.fillRect(0, 0, 480, 360); }
+}
+function drawGlory() { if (!glory) return; if (glory.kind === 'luke') drawGloryLuke(gtx); else drawGloryMark(gtx); }
+
+function drawGloryLuke(g) {
+  const gr = glory, ph = gr.phase, t = gr.t, st = gr.st;
+  // the night sky, and the field below it
+  const sky = g.createLinearGradient(0, 0, 0, 230);
+  sky.addColorStop(0, '#04050d'); sky.addColorStop(1, '#101830');
+  g.fillStyle = sky; g.fillRect(0, 0, 480, 232);
+  const starA = (ph === 'ordinary' || ph === 'freeze') ? 0.45 : 0.9;
+  for (const s of SKY_STARS) {
+    if (s.y > 210) continue;
+    const a = starA * (0.35 + 0.6 * (0.5 + 0.5 * Math.sin(t * 1.6 + s.ph)));
+    g.fillStyle = 'rgba(235,240,255,' + a.toFixed(2) + ')';
+    g.fillRect(s.x, s.y * 0.62, s.r, s.r);
+  }
+  // the star, already in their sky that night
+  const star = img('prop-star.png');
+  if (star.naturalWidth > 0) { const sw = 20; g.drawImage(star, 398 - sw / 2, 30 + 2 * Math.sin(t * 1.4), sw, sw * star.naturalHeight / star.naturalWidth); }
+  g.fillStyle = '#070a12';
+  g.beginPath(); g.moveTo(0, 216); g.quadraticCurveTo(120, 200, 260, 212); g.quadraticCurveTo(390, 222, 480, 208); g.lineTo(480, 232); g.lineTo(0, 232); g.closePath(); g.fill();
+  const gg = g.createLinearGradient(0, 210, 0, 360);
+  gg.addColorStop(0, '#0b0e08'); gg.addColorStop(1, '#040503');
+  g.fillStyle = gg; g.fillRect(0, 216, 480, 144);
+  // the light the glory lays on the ground — and, in the settling, the
+  // afterglow that stays (the field does not snap back to plain dark)
+  if (gr.presence > 0) {
+    const gl2 = g.createRadialGradient(240, 252, 8, 240, 252, 215);
+    gl2.addColorStop(0, 'rgba(255,232,170,' + (0.30 * gr.presence).toFixed(2) + ')'); gl2.addColorStop(1, 'rgba(255,232,170,0)');
+    g.fillStyle = gl2; g.fillRect(0, 60, 480, 300);
+  }
+  // sheep: dark shapes at rest, honest and ordinary
+  g.fillStyle = '#0d0f14'; g.strokeStyle = 'rgba(180,190,220,0.20)'; g.lineWidth = 1;
+  [[86, 312, 1], [128, 326, 0.85], [318, 318, 0.95], [356, 330, 0.8], [238, 330, 0.75]].forEach(([x, y, s]) => {
+    g.beginPath(); g.ellipse(x, y, 13 * s, 8 * s, 0, 0, 7); g.fill(); g.stroke();
+    g.beginPath(); g.arc(x + 12 * s, y - 3 * s, 4.5 * s, 0, 7); g.fill();
+  });
+  // the shepherds' fire, small in a big dark
+  const fim = img('prop-fire.png');
+  if (fim.naturalWidth > 0) {
+    const fg = g.createRadialGradient(118, 292, 2, 118, 292, 44);
+    fg.addColorStop(0, 'rgba(255,170,80,' + (0.20 + 0.04 * Math.sin(t * 9)).toFixed(2) + ')'); fg.addColorStop(1, 'rgba(255,170,80,0)');
+    g.fillStyle = fg; g.fillRect(70, 244, 96, 96);
+    const p = 1 + 0.06 * Math.sin(t * 9), fw = 32 * p, fh = fw * fim.naturalHeight / fim.naturalWidth;
+    g.drawImage(fim, 118 - fw / 2, 298 - fh, fw, fh);
+  }
+  // the shepherds — standing in the ordinary; fallen in the terror;
+  // kneeling under the comfort; standing again in the settling
+  const f = gr.fear;
+  [[150, 296, 86, 'npc-shepherd-1.png', 0], [200, 302, 82, 'npc-shepherd-2.png', 1]].forEach(([x, y, h, name, i]) => {
+    const jx = f > 0.7 ? Math.sin(t * 47 + i * 2.4) * 0.9 : 0;
+    gImg(g, name, x + jx, y, h * (1 - 0.30 * f));
+  });
+  // the Traveler, at the field's edge — a witness, in shadow
+  gImg(g, 'traveler-stand.png', 34, 292, 78);
+  const sh = g.createLinearGradient(0, 0, 110, 0);
+  sh.addColorStop(0, 'rgba(2,2,8,0.55)'); sh.addColorStop(1, 'rgba(2,2,8,0)');
+  g.fillStyle = sh; g.fillRect(0, 0, 110, 360);
+  // the host: rows of light across the sky, appearing with verse 13
+  if (gr.hostA > 0) {
+    for (let i = 0; i < 14; i++) {
+      const hx = 34 + (i * 67) % 412, hy = 128 + (i * 29) % 66, hh = 40 + (i % 3) * 8;
+      lightFigure(g, hx, hy, hh, gr.hostA * Math.min(1, Math.max(0, (st - 39.97 - i * 0.12) / 1.5)) * 0.85);
+    }
+  }
+  // the angel, centered and glowing, held
+  if (gr.presence > 0) {
+    lightRays(g, 240, 128, 150, 9, 0.10 * gr.presence, t * 0.05);
+    lightFigure(g, 240, 208, 118, gr.presence);
+  }
+  drawSparks(g, gr);
+  if (gr.flashA > 0) { g.fillStyle = 'rgba(255,246,214,' + (0.92 * gr.flashA).toFixed(3) + ')'; g.fillRect(0, 0, 480, 360); }
+  // captions: the words themselves, as Teddy reads them
+  if (ph === 'ordinary') { if (st < 0) gloryCaption(g, 'Teddy \u2014 narration', 'The field was dark, and ordinary, and quiet \u2014 shepherds keeping watch by night over their flock.'); else gloryCaption(g, 'Luke 2:8', T.luke2_8); }
+  else if (ph === 'reveal' || ph === 'fear') gloryCaption(g, 'Luke 2:9', T.luke2_9);
+  else if (ph === 'comfort') {
+    if (st < 28.59) gloryCaption(g, 'Luke 2:10 \u2014 the angel of the Lord', T.angel_1);
+    else if (st < 32.19) gloryCaption(g, 'Luke 2:11 \u2014 the angel of the Lord', T.angel_2);
+    else gloryCaption(g, 'Luke 2:12 \u2014 the angel of the Lord', T.angel_3);
+  }
+  else if (ph === 'host') { if (st < 47.05) gloryCaption(g, 'Luke 2:13', T.luke2_13); else gloryCaption(g, 'Luke 2:14 \u2014 a multitude of the heavenly army', T.host); }
+  gloryFade(g, gr);
+}
+
+function drawDove(g, x, y, s, flap, a) {
+  if (a <= 0) return;
+  g.save(); g.globalAlpha = a;
+  const gr2 = g.createRadialGradient(x, y, 1, x, y, 26 * s);
+  gr2.addColorStop(0, 'rgba(255,250,225,0.55)'); gr2.addColorStop(1, 'rgba(255,250,225,0)');
+  g.fillStyle = gr2; g.beginPath(); g.arc(x, y, 26 * s, 0, 7); g.fill();
+  g.fillStyle = '#fdf6da';
+  for (const d of [-1, 1]) {
+    g.save(); g.translate(x - 1.5 * s, y - 1.5 * s); g.rotate(d * (0.55 + flap * 0.5));
+    g.beginPath(); g.ellipse(d * 7.5 * s, 0, 8.5 * s, 3 * s, 0, 0, 7); g.fill(); g.restore();
+  }
+  g.beginPath(); g.ellipse(x, y, 7.5 * s, 4.6 * s, 0, 0, 7); g.fill();
+  g.beginPath(); g.arc(x + 7.5 * s, y - 2.4 * s, 2.6 * s, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(x - 7 * s, y); g.lineTo(x - 12.5 * s, y + 3.4 * s); g.lineTo(x - 6.5 * s, y + 3.8 * s); g.closePath(); g.fill();
+  g.restore();
+}
+function drawGloryMark(g) {
+  const gr = glory, ph = gr.phase, t = gr.t;
+  // morning sky over the river
+  const sky = g.createLinearGradient(0, 0, 0, 170);
+  sky.addColorStop(0, '#0a1122'); sky.addColorStop(0.55, '#31435f'); sky.addColorStop(1, '#8a6f42');
+  g.fillStyle = sky; g.fillRect(0, 0, 480, 172);
+  // the heavens, and their parting
+  let gw = 6;
+  if (ph === 'reveal') gw = 6 + 46 * Math.min(1, (t - 15.3) / 1.6);
+  else if (ph === 'voice') gw = 52;
+  else if (ph === 'settle') gw = 52 - 36 * Math.min(1, (t - 26.3) / 3.5);
+  if (gw > 8) {
+    const cg = g.createLinearGradient(0, 0, 0, 120);
+    cg.addColorStop(0, 'rgba(255,246,210,0.95)'); cg.addColorStop(1, 'rgba(255,246,210,0)');
+    g.fillStyle = cg; g.fillRect(240 - gw / 2, 0, gw, 120);
+  }
+  g.fillStyle = '#0a0f1e';
+  for (const side of [-1, 1]) {
+    const cx0 = side < 0 ? 0 : 240 + gw / 2, cw = side < 0 ? 240 - gw / 2 : 240 - gw / 2;
+    for (let i = 0; i < 5; i++) {
+      const ex = cx0 + (i * 53) % Math.max(1, cw), ey = 12 + (i * 23) % 34;
+      g.beginPath(); g.ellipse(ex + 20, ey, 44, 15 + (i % 3) * 4, 0, 0, 7); g.fill();
+    }
+    g.fillRect(cx0, 0, cw, 26);
+  }
+  // the shaft of light, once the heavens part
+  const shaftA = ph === 'reveal' || ph === 'voice' ? 1 : (ph === 'settle' ? 1 - 0.75 * Math.min(1, (t - 26.3) / 3.5) : 0);
+  if (shaftA > 0) {
+    const sg = g.createLinearGradient(0, 0, 0, 260);
+    sg.addColorStop(0, 'rgba(255,240,200,' + (0.36 * shaftA).toFixed(2) + ')'); sg.addColorStop(1, 'rgba(255,240,200,' + (0.08 * shaftA).toFixed(2) + ')');
+    g.fillStyle = sg;
+    g.beginPath(); g.moveTo(240 - gw * 0.4, 0); g.lineTo(240 + gw * 0.4, 0); g.lineTo(240 + 58, 252); g.lineTo(240 - 58, 252); g.closePath(); g.fill();
+    lightRays(g, 240, 60, 120, 7, 0.07 * shaftA, t * 0.04);
+  }
+  // far bank and the river
+  g.fillStyle = '#0c141f';
+  g.beginPath(); g.moveTo(0, 158); g.quadraticCurveTo(130, 142, 270, 154); g.quadraticCurveTo(400, 164, 480, 152); g.lineTo(480, 174); g.lineTo(0, 174); g.closePath(); g.fill();
+  const wg = g.createLinearGradient(0, 168, 0, 360);
+  wg.addColorStop(0, '#16324a'); wg.addColorStop(1, '#0a1826');
+  g.fillStyle = wg; g.fillRect(0, 168, 480, 192);
+  g.strokeStyle = 'rgba(170,205,235,0.16)'; g.lineWidth = 1.5;
+  for (let i = 0; i < 9; i++) {
+    const y = 182 + i * 20, off = Math.sin(t * 0.9 + i * 1.7) * 14;
+    g.beginPath(); g.moveTo(30 + (i * 47) % 300 + off, y); g.lineTo(86 + (i * 47) % 300 + off, y); g.stroke();
+  }
+  if (shaftA > 0) { g.fillStyle = 'rgba(255,240,200,' + (0.10 * shaftA).toFixed(2) + ')'; g.beginPath(); g.moveTo(240 - 52, 252); g.lineTo(240 + 52, 252); g.lineTo(240 + 84, 344); g.lineTo(240 - 84, 344); g.closePath(); g.fill(); }
+  // Jesus comes down into the water; at the parting, he comes up out of it
+  let jx = 296, jy = 250;
+  if (ph === 'descent' || ph === 'freeze' || ph === 'reveal' || ph === 'voice' || ph === 'settle') {
+    const k = ph === 'descent' ? Math.min(1, (t - 10.0) / 4.2) : 1;
+    jx = 296 - 44 * k;
+    jy = 250 + 7 * Math.sin(Math.min(1, Math.max(0, (t - 13.6) / 1.7)) * Math.PI) * (ph === 'descent' || ph === 'freeze' ? 1 : 0);
+  }
+  gImg(g, 'npc-mk-john.png', 186, 246, 98);
+  gImg(g, 'npc-mk-jesus.png', jx, jy, 98);
+  // the water over their legs, and rings at their feet
+  const wgr = g.createLinearGradient(0, 226, 0, 254);
+  wgr.addColorStop(0, 'rgba(18,44,70,0.66)'); wgr.addColorStop(1, 'rgba(18,44,70,0)');
+  g.fillStyle = wgr; g.fillRect(0, 226, 480, 28);
+  g.strokeStyle = 'rgba(190,220,255,0.4)'; g.lineWidth = 1.5;
+  [[186, 248], [jx, jy + 2]].forEach(([x, y]) => { g.beginPath(); g.ellipse(x, y, 17 + 2 * Math.sin(t * 2.4), 4.6, 0, 0, 7); g.stroke(); });
+  // the dove, descending the shaft
+  if (ph === 'reveal' || ph === 'voice' || ph === 'settle') {
+    let dx = 240, dy = 30, da = 1;
+    if (ph === 'reveal') { const p = Math.min(1, (t - 15.3) / 4.6); dx = 240 + Math.sin(p * 2.2) * 14; dy = 26 + p * 112; }
+    else if (ph === 'voice') { dx = 254; dy = 138 + Math.sin(t * 1.8) * 3; }
+    else { const k = Math.min(1, (t - 26.3) / 3.5); dx = 254; dy = 138 - 14 * k; da = 1 - k; }
+    drawDove(g, dx, dy, 1.15, Math.sin(t * 10) * 0.5 + 0.5, da * (ph === 'reveal' ? Math.min(1, (t - 15.3) / 0.8) : 1));
+  }
+  // a settling glow rests on him in the water
+  if (ph === 'settle') {
+    const gl3 = g.createRadialGradient(jx, jy - 40, 4, jx, jy - 40, 110);
+    gl3.addColorStop(0, 'rgba(255,240,190,0.30)'); gl3.addColorStop(1, 'rgba(255,240,190,0)');
+    g.fillStyle = gl3; g.fillRect(0, 60, 480, 300);
+  }
+  // the crowd on the near bank — backs to the river, witnesses all
+  gImg(g, 'npc-mk-pilgrim-m.png', 56, 358, 56);
+  gImg(g, 'npc-mk-townswoman.png', 104, 360, 54);
+  gImg(g, 'npc-mk-townsman.png', 152, 358, 56);
+  gImg(g, 'npc-mk-pilgrim-w.png', 336, 358, 56);
+  gImg(g, 'traveler-stand.png', 420, 358, 60);
+  const bg = g.createLinearGradient(0, 300, 0, 360);
+  bg.addColorStop(0, 'rgba(3,4,10,0)'); bg.addColorStop(1, 'rgba(3,4,10,0.62)');
+  g.fillStyle = bg; g.fillRect(0, 300, 480, 60);
+  drawSparks(g, gr);
+  if (gr.flashA > 0) { g.fillStyle = 'rgba(255,246,214,' + (0.92 * gr.flashA).toFixed(3) + ')'; g.fillRect(0, 0, 480, 360); }
+  // captions: the words themselves
+  if (ph === 'ordinary') gloryCaption(g, 'Teddy \u2014 narration', 'The bank of the Jordan. All the country of Judea and all those of Jerusalem have come out \u2014 and you stand where they stood: in the crowd, at the edge of the water.');
+  else if (ph === 'preach') gloryCaption(g, 'Mark 1:7\u20138 \u2014 John', TM.m1_7_8);
+  else if (ph === 'descent') { if (t < 12.4) gloryCaption(g, 'Teddy \u2014 narration', 'And then \u2014 one comes down into the water who has no sin to confess. You see it from the bank, the way the crowd saw it:'); else gloryCaption(g, 'Mark 1:9', TM.m1_9); }
+  else if (ph === 'reveal') gloryCaption(g, 'Mark 1:10', TM.m1_10);
+  else if (ph === 'voice') {
+    const vlines = wrapText(g, '\u201C' + TM.m1_11_spoken + '\u201D', 380);
+    g.textAlign = 'center';
+    g.shadowColor = 'rgba(255,240,190,0.8)'; g.shadowBlur = 18;
+    g.font = 'italic 21px Georgia'; g.fillStyle = '#fff6d8';
+    vlines.forEach((ln, i) => g.fillText(ln, 240, 70 + i * 27));
+    g.shadowBlur = 0;
+    g.font = '11px Georgia'; g.fillStyle = '#ffe9b0';
+    g.fillText('MARK 1:11 \u2014 A VOICE FROM THE SKY', 240, 70 + vlines.length * 27 + 16);
+  }
+  gloryFade(g, gr);
 }
 
 /* ---------------- main loop ---------------- */
@@ -1567,7 +2258,7 @@ function loop(ts) {
   try {
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; S.time += dt;
     pollPad();
-    fxTick(dt); mixTick(dt);
+    fxTick(dt); slideTick(dt); mixTick(dt);
     if (S.mode !== 'play' && S.sing.on) stopSing();
     if (S.mode === 'dialogue') { dlgT += dt; while (dlgT > 0.022) { dlgTick(); dlgT -= 0.022; } }
     if (S.mode === 'prayer') prayerT += dt;
@@ -1576,6 +2267,7 @@ function loop(ts) {
     for (let i = 0; i < steps; i++) update(sdt);
     draw();
     if (S.mode === 'sky') drawSky();
+    if (S.mode === 'glory') { gloryTick(dt); drawGlory(); }
   } catch (err) { /* skip the bad frame; the road goes on */ }
 }
 
@@ -1592,14 +2284,19 @@ $('begin-btn').onclick = () => {
 };
 $('btn-sound').onclick = () => toggleSound();
 soundLabel();
+$('btn-pulse').onclick = () => togglePulse();
+pulseLabel();
 $('opening-btn').onclick = () => { $('opening').className = 'overlay'; S.mode = 'play'; gateDialogue(); };
 $('new-journey').onclick = () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} if (window.PRState && window.PRState.clear) window.PRState.clear(); location.reload(); };
 $('sky').addEventListener('pointerdown', () => { if (S.mode === 'sky') closeSky(); });
+$('glory').addEventListener('pointerdown', () => { if (S.mode === 'glory') skipGlory(); });
 $('btn-pray').onclick = () => { if (S.mode === 'play') pray(); };
 $('btn-case').onclick = () => { if (S.mode === 'play') openMenu(); };
 $('btn-map').onclick = () => { if (S.mode === 'play') openRoads(false); };
 setObjective('Choose a road.');
 statusLine();
-window.PilgrimsRoad = { getState: () => S, version: 'two-roads-road-joys' };
+window.PilgrimsRoad = { getState: () => S, version: 'two-roads-glory-clear', glory: () => glory,
+  entities: () => ENTITIES, solidAt: (m, x, y) => solidAt(m, x, y), gotoMap: (m, x, y, d) => gotoMap(m, x, y, d || 'down'),
+  pathCheck: (m, id, x, y) => { const e = ENTITIES.find(en => en.id === id); return e ? pathTargetsReachable(m, e, x, y) : null; } };
 requestAnimationFrame(loop);
 })();
