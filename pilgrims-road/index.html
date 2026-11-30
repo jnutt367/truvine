@@ -18,6 +18,7 @@
           <button class="hbtn" id="btn-pray">Pray</button>
           <button class="hbtn" id="btn-case">Scroll Case</button>
           <button class="hbtn" id="btn-map">Map</button>
+          <button class="hbtn" id="btn-sound">Sound: On</button>
         </div>
         <div id="status"></div>
       </div>
@@ -45,6 +46,7 @@
       </div>
       <div id="abtns">
         <button class="run" id="tp-run">RUN</button>
+        <button class="sing" id="tp-sing">&#9834;</button>
         <button class="act" id="tp-act">TALK</button>
       </div>
     </div>
@@ -112,6 +114,19 @@
       </div>
     </div>
 
+    <div id="singline">
+      <div class="verse" id="singline-text"></div>
+      <div class="ref" id="singline-ref"></div>
+    </div>
+
+    <div id="sky" class="overlay">
+      <canvas id="skycanvas" width="480" height="410"></canvas>
+      <div class="verse" id="sky-verse"></div>
+      <div class="ref">PSALM 19:1</div>
+      <div class="note">Teddy &mdash; narration: &ldquo;He counts those stars the way He counts His sheep, traveler &mdash; by name, and not one missing.&rdquo;</div>
+      <div class="note dim">Tap to return to the fire.</div>
+    </div>
+
     <div id="end" class="overlay">
       <img class="emblem" src="assets/emblem.png" alt="TruVINE emblem">
       <h2 id="end-title">Quest Complete &mdash; The Road to Bethlehem</h2>
@@ -122,6 +137,7 @@
     </div>
 
     <audio id="sig" src="assets/signature.mp3" preload="auto"></audio>
+    <audio id="bed" preload="metadata" loop></audio>
   </div>
 </div>
 <script src="texts.js"></script>

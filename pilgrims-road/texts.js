@@ -42,3 +42,15 @@ window.PR_TEXTS.mark1 = {
 };
 window.PR_CONFIG_DEFAULT.markAudioUrl = 'https://pub-4ff11efe5fbe4087acc9ff74fc56f179.r2.dev/audio/mark-1.mp3';
 window.PR_CONFIG_DEFAULT.markReaderUrl = 'https://word-of-god-risen.vercel.app/book/mark/0';
+
+/* Psalm lines for SING and WATCH THE SKY — verbatim WEB, extracted from the
+   app's own data (data/chapters/psalms_data.json) at build time, Nov 30, 2026. */
+window.PR_TEXTS.psalm19_1 = "The heavens declare the glory of God. The expanse shows his handiwork.";
+window.PR_TEXTS.psalmLines = [
+ { text: "Yahweh is my shepherd; I shall lack nothing.", ref: "Psalm 23:1" },
+ { text: "Oh come, let\u2019s sing to Yahweh. Let\u2019s shout aloud to the rock of our salvation!", ref: "Psalm 95:1" },
+ { text: "Shout for joy to Yahweh, all you lands!", ref: "Psalm 100:1" },
+ { text: "This is the day that Yahweh has made. We will rejoice and be glad in it!", ref: "Psalm 118:24" },
+ { text: "I will lift up my eyes to the hills. Where does my help come from?", ref: "Psalm 121:1" },
+ { text: "Let everything that has breath praise Yah! Praise Yah!", ref: "Psalm 150:6" }
+];

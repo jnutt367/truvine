@@ -41,7 +41,7 @@ function loadSave() {
 }
 function persist() {
   const data = { completed: S.completed, litBethlehem: S.litBethlehem, journal: S.journal, recallDone: S.recallDone,
-    markCompleted: S.mk.completed, litCapernaum: S.litCapernaum, markRecallDone: S.markRecallDone };
+    markCompleted: S.mk.completed, litCapernaum: S.litCapernaum, markRecallDone: S.markRecallDone, soundOff: S.soundOff };
   if (window.PRState && window.PRState.save) window.PRState.save(data); else { try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {} }
 }
 const saved = (window.PRState && window.PRState.load) ? window.PRState.load() : loadSave();
@@ -60,6 +60,13 @@ const S = {
         callsSeen: false, doorwaySeen: false, eveningSeen: false, leperSeen: false,
         dusk: false, wordReady: false, completed: false },
   litCapernaum: false, markRecallDone: false,
+  // Road Joys (crowned plan, Nov 30, 2026): transient states only — a fish
+  // being carried, a carrier being accompanied. Never persisted as counts;
+  // no joy is tallied anywhere. soundOff is a preference, not a tally.
+  fish: 0, cookedAt: null, cooking: null, carry: null, soundOff: false,
+  sing: { on: false, step: 0, stepT: 0, lineI: 0, lineT: 0 },
+  haul: { on: false, t: 0, spoke: false, gave: false },
+  _trail: [], _carryDone: {}, _greetRot: 0, _ripT: 0, _sparkT: 0, sigUntil: 0,
   // chapter panel progress, per quest
   chapRead: { luke2: false, mark1: false }, chapHeard: { luke2: false, mark1: false },
   journal: [], objective: 'Choose a road.',
@@ -70,6 +77,7 @@ if (saved) {
   S.completed = !!saved.completed; S.litBethlehem = !!saved.litBethlehem;
   S.journal = saved.journal || []; S.recallDone = !!saved.recallDone;
   S.mk.completed = !!saved.markCompleted; S.litCapernaum = !!saved.litCapernaum; S.markRecallDone = !!saved.markRecallDone;
+  S.soundOff = !!saved.soundOff;
   if (S.completed) { S.witnessed = true; S.dawn = true; S.lukeStarted = true; S.lukeWordReady = true; S.chapRead.luke2 = true; }
   if (S.mk.completed) { S.mk.started = true; S.mk.bankSeen = true; S.mk.waited = true; S.mk.callsSeen = true; S.mk.doorwaySeen = true; S.mk.eveningSeen = true; S.mk.leperSeen = true; S.mk.wordReady = true; S.chapRead.mark1 = true; }
 }
@@ -195,10 +203,20 @@ function buildGalilee() {
 }
 const MAPS = { road: buildRoad(), bethlehem: buildBethlehem(), markroad: buildMarkRoad(), jordan: buildJordan(), galilee: buildGalilee() };
 function tileAt(map, tx, ty) { if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return '#'; return MAPS[map][ty][tx]; }
+/* WADE (Road Joys): one column of shallows per water map is wadeable — the
+   Galilee waterline and the Jordan's edge. The sea and the river stay solid:
+   a traveler wades at the edge; he does not swim. Both columns run parallel
+   to their shores and reach nothing the shore does not. */
+function isWade(map, tx, ty) {
+  const t = tileAt(map, tx, ty);
+  return (map === 'galilee' && t === 'g') || (map === 'jordan' && t === 'Y');
+}
 function solidAt(map, tx, ty) {
   if (map === 'road' && ty === 16 && tx >= 11 && tx <= 14) return !S.dawn;   // gully crossing (planks + packed earth)
+  if (isWade(map, tx, ty)) return false;
   const t = TILES[tileAt(map, tx, ty)]; return t ? !!t[1] : true;
 }
+function wading() { return isWade(S.map, Math.floor((S.px + 10) / TILE), Math.floor((S.py + 10) / TILE)); }
 
 /* ---------------- entities ---------------- */
 function E(id, map, x, y, kind, data) { return Object.assign({ id, map, x, y, kind }, data || {}); }
@@ -210,7 +228,8 @@ const ENTITIES = [
   E('joseph', 'road', 16, 6, 'npc', { img: 'npc-joseph.png', h: 46, name: 'Joseph' }),
   E('bread', 'road', 11, 10, 'prop', { img: 'prop-bread.png', w: 24, label: 'a loaf of bread on a stone' }),
   E('fire-road', 'road', 18, 12, 'prop', { img: 'prop-fire.png', w: 40, label: 'a wayside fire', fire: true }),
-  E('fire-gully', 'road', 10, 15, 'prop', { img: 'prop-fire.png', w: 40, label: 'a fire ring by the gully', fire: true, gully: true }),
+  E('fire-gully', 'road', 10, 15, 'prop', { img: 'prop-fire.png', w: 40, label: 'a fire ring by the gully', fire: true, gully: true, sky: true }),
+  E('carrier-lk', 'road', 16, 13, 'npc', { img: 'npc-traveler-2.png', h: 46, name: 'A traveler under a bundle', carrier: true, home: [16, 13], dest: [16, 9], cstate: 'waiting' }),
   E('innkeeper', 'bethlehem', 12, 5, 'npc', { img: 'npc-innkeeper.png', h: 48, name: 'The innkeeper' }),
   E('trav2', 'bethlehem', 6, 9, 'npc', { img: 'npc-traveler-2.png', h: 46, name: 'A traveler in the street' }),
   E('mary-b', 'bethlehem', 17, 4, 'npc', { img: 'npc-mary.png', h: 46, name: 'Mary' }),
@@ -219,7 +238,8 @@ const ENTITIES = [
   E('lamp-stable', 'bethlehem', 16, 3, 'prop', { img: 'prop-lamp.png', w: 17, label: 'a clay oil lamp' }),
   E('shep1', 'bethlehem', 25, 6, 'npc', { img: 'npc-shepherd-1.png', h: 46, name: 'A shepherd', field: true }),
   E('shep2', 'bethlehem', 27, 8, 'npc', { img: 'npc-shepherd-2.png', h: 46, name: 'A shepherd', field: true }),
-  E('fire-field', 'bethlehem', 26, 7, 'prop', { img: 'prop-fire.png', w: 40, label: 'the shepherds\u2019 fire', fire: true }),
+  E('fire-field', 'bethlehem', 26, 7, 'prop', { img: 'prop-fire.png', w: 40, label: 'the shepherds\u2019 fire', fire: true, sky: true }),
+  E('carrier-mk', 'markroad', 15, 13, 'npc', { img: 'npc-traveler-1.png', h: 46, name: 'A traveler under a bundle', carrier: true, home: [15, 13], dest: [15, 18], cstate: 'waiting' }),
   E('star', 'bethlehem', 26, 1, 'prop', { img: 'prop-star.png', w: 30, label: 'the star', noInteract: true }),
   E('fire-square', 'bethlehem', 9, 13, 'prop', { img: 'prop-fire.png', w: 40, label: 'a fire in the square', fire: true, square: true }),
   // The Mark road
@@ -234,9 +254,9 @@ const ENTITIES = [
   E('crowd-j2', 'jordan', 17, 7, 'npc', { img: 'npc-mk-pilgrim-w.png', h: 46, name: 'One of the crowd' }),
   E('crowd-j3', 'jordan', 16, 12, 'npc', { img: 'npc-mk-townsman.png', h: 46, name: 'One of the crowd' }),
   E('crowd-j4', 'jordan', 14, 13, 'npc', { img: 'npc-mk-townswoman.png', h: 46, name: 'One of the crowd' }),
-  E('fire-camp', 'jordan', 5, 16, 'prop', { img: 'prop-fire.png', w: 40, label: 'a camp fire at the wilderness edge', fire: true, camp: true }),
+  E('fire-camp', 'jordan', 5, 16, 'prop', { img: 'prop-fire.png', w: 40, label: 'a camp fire at the wilderness edge', fire: true, camp: true, sky: true }),
   E('boat', 'galilee', 5, 8, 'prop', { img: 'prop-mk-boat.png', w: 118, label: 'a fishing boat', noInteract: true }),
-  E('nets', 'galilee', 13, 13, 'prop', { img: 'prop-mk-nets.png', w: 46, label: 'fishing nets', noInteract: true, noSolid: true }),
+  E('nets', 'galilee', 13, 13, 'prop', { img: 'prop-mk-nets.png', w: 46, label: 'fishing nets', noSolid: true }),
   E('jesus-shore', 'galilee', 9, 10, 'figure', { img: 'npc-mk-jesus.png', h: 48, name: '', noInteract: true }),
   E('simon', 'galilee', 10, 7, 'npc', { img: 'npc-mk-simon.png', h: 46, name: 'Simon' }),
   E('andrew', 'galilee', 11, 8, 'npc', { img: 'npc-mk-andrew.png', h: 46, name: 'Andrew' }),
@@ -250,7 +270,7 @@ const ENTITIES = [
   E('jesus-leper', 'galilee', 11, 15, 'figure', { img: 'npc-mk-jesus.png', h: 48, name: '', noInteract: true }),
   E('jars', 'galilee', 20, 13, 'prop', { img: 'prop-mk-jars.png', w: 30, label: 'water jars', noInteract: true }),
   E('basket', 'galilee', 24, 13, 'prop', { img: 'prop-mk-basket-wide.png', w: 34, label: 'a basket', noInteract: true }),
-  E('fire-town', 'galilee', 25, 13, 'prop', { img: 'prop-fire.png', w: 40, label: 'a fire in the street', fire: true, town: true }),
+  E('fire-town', 'galilee', 25, 13, 'prop', { img: 'prop-fire.png', w: 40, label: 'a fire in the street', fire: true, town: true, sky: true }),
 ];
 function entVisible(e) {
   if (e.id === 'bread') return !S.gotBread;
@@ -305,7 +325,12 @@ const dlgEl = $('dlg'), dlgWho = $('dlg-who'), dlgText = $('dlg-text'), dlgPortr
 dlgPortrait.src = A + 'teddy-portrait.png';
 function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._h); toast._h = setTimeout(() => t.style.display = 'none', ms || 3400); }
 function setObjective(s) { S.objective = s; $('objective').textContent = 'Road: ' + s; }
-function statusLine() { $('status').innerHTML = 'Bread bundle \u00D7 ' + S.bread + ' of ' + BUNDLE_CAP; }
+function statusLine() { $('status').innerHTML = 'Bread bundle \u00D7 ' + S.bread + ' of ' + BUNDLE_CAP + (S.fish ? ' \u00B7 a fish for the fire' : ''); }
+/* Road Joys shared state: tended fires are visit-scoped (cleared at every
+   map change, never persisted); fx are canvas particles (rings, stones,
+   sparks) drawn by the engine — the threshold-glow class of effect. */
+const tended = new Set();
+const fx = [];
 
 /* ---------------- dialogue ---------------- */
 let dlg = null;
@@ -593,7 +618,8 @@ function completeQuest(q) {
   else { S.mk.completed = true; S.litCapernaum = true; }
   if (!S.journal.some(e => e.place === C.place)) S.journal.push({ place: C.place, ref: C.ref, quote: C.quote(), taught: C.taught });
   persist();
-  const sig = $('sig'); sig.currentTime = 0; sig.play().catch(() => {});
+  S.sigUntil = S.time + 3.4;   // the signature stands alone: layer zero, bed ducked away (mixTick)
+  if (!S.soundOff) { const sig = $('sig'); sig.currentTime = 0; sig.play().catch(() => {}); }
   toast(q === 'luke2' ? 'Quest complete \u2014 Bethlehem is lit.' : 'Quest complete \u2014 Capernaum is lit.', 5000);
   openRoads(true);
   setObjective(q === 'luke2' ? 'Rest at the fire in the town square.' : 'Rest at a fire \u2014 the gate fire, or the fire in Capernaum\u2019s street.');
@@ -753,9 +779,9 @@ function pray() {
   $('prayer-verse').textContent = '\u201C' + p.text + '\u201D';
   $('prayer-ref').textContent = p.ref + ' \u2014 be still a moment.';
   $('prayer').className = 'overlay show';
-  duckMusic(true); S.prayed = true;
+  S.prayed = true;   // the mix stills itself: mode 'prayer' in mixTick
 }
-function endPrayer() { $('prayer').className = 'overlay'; S.pose = null; S.mode = 'play'; duckMusic(false); }
+function endPrayer() { $('prayer').className = 'overlay'; S.pose = null; S.mode = 'play'; }
 
 /* ---------------- rest / fires ---------------- */
 function restAtFire(e) {
@@ -767,6 +793,10 @@ function restAtFire(e) {
   say([teddy(intro)], () => {
     say([teddy('What will you do?')], () => {});
     const opts = [];
+    if (!tended.has(e.id)) opts.push({ label: 'Tend the fire', fn: () => tendFire(e) });
+    if (S.fish === 1) opts.push({ label: 'Cook the fish', fn: () => cookFish(e) });
+    if (S.cookedAt === e.id) opts.push({ label: 'Eat the cooked fish', fn: () => eatCookedFish() });
+    if (skyAvailable(e)) opts.push({ label: 'Watch the sky', fn: () => watchSky(e) });
     opts.push({ label: 'Rest here', fn: () => doRest(e) });
     opts.push({ label: 'Break bread in fellowship (have ' + S.bread + ')', fn: () => { dlgAdvanceForce(); fellowshipEat(); } });
     const q = S.quest;
@@ -870,6 +900,275 @@ $('end-walk').onclick = () => { $('end').className = 'overlay'; S.mode = 'play';
 $('end-map').onclick = () => { $('end').className = 'overlay'; openRoads(false); };
 $('end-journal').onclick = () => { $('end').className = 'overlay'; openMenu(); };
 
+/* ---------------- Road Joys: nine verbs for the waiting ----------------
+   Crowned plan (ROAD-JOYS-PLAN.md, Nov 30, 2026). Every verb below obeys
+   the fences: no joy advances the story, none is won, scored, or tallied,
+   and none writes to any quest flag or stillness gate (prayed, dawn,
+   waited). Joys run only in play mode. */
+function plip(freq, vol, dur) {
+  if (!AC || S.soundOff) return;
+  try {
+    const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+    o.type = 'sine'; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.55), t + (dur || 0.09));
+    g.gain.setValueAtTime(vol || 0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.09));
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + (dur || 0.09) + 0.05);
+  } catch (e) { /* quiet is fine */ }
+}
+
+/* 1. GREET — the context action beside unnamed folk, once their own
+   written talk is spent. Plain road speech, rotating, never the same
+   exchange twice in a row. Named and story figures are untouched. */
+const GREET_LINES = [
+  ['Peace to you.', 'And to you, friend. The road is kind today.'],
+  ['Peace to you, friend.', 'Peace. Mind the sun on the long stretch \u2014 and stop at the fires when you can.'],
+  ['The Lord watch your road.', 'And yours, friend. We are all of us expected somewhere.'],
+  ['Peace to you.', 'Peace to you. It is a good day for walking \u2014 and a better one for arriving.'],
+];
+function greet(e) {
+  S.pose = 'wave'; S.poseT = 1.0;
+  const pair = GREET_LINES[S._greetRot % GREET_LINES.length]; S._greetRot++;
+  say([speech('You', pair[0]), speech(e.name, pair[1])]);
+}
+
+/* 4. SKIP STONES — facing the water at a waterline. The rings are the
+   whole event; no count of skips is kept or shown anywhere. */
+function facingWaterTile() {
+  const [fx2, fy2] = facingTile(); const t = tileAt(S.map, fx2, fy2);
+  if (S.map === 'galilee' && (t === 'g' || t === 'H' || t === 'h')) return true;
+  if (S.map === 'jordan' && (t === 'Y' || t === 'q')) return true;
+  return false;
+}
+function skipStones() {
+  const d = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[S.dir];
+  S.pose = 'cast'; S.poseT = 0.7;
+  fx.push({ type: 'stone', map: S.map, x: (S.px + 10) / TILE + d[0] * 0.4, y: (S.py + 10) / TILE + d[1] * 0.4, dx: d[0], dy: d[1], t: 0, skips: 2 + Math.floor(Math.random() * 3), next: 1 });
+  plip(640, 0.04);
+}
+function waterAction() { if (facingWaterTile()) skipStones(); }
+
+/* 6+8. MEND & HAUL, and COOK's first link — the shared fish. Hauling is
+   hold-driven in update(); a tap on the nets only speaks the hint, so the
+   press that begins a hold never opens a dialogue over it. */
+function netsTap() {
+  if (!S.mk.callsSeen) toast('The fishermen\u2019s nets. Hold the action to haul with them, hand over hand.');
+  else toast('The nets hang where they were left. Hold the action to haul a while, if you like.');
+}
+function receiveFish() {
+  S.fish = 1; statusLine();
+  say([
+    speech('James', 'You hauled with us, friend, and asked for nothing. Take this fish \u2014 it is yours.'),
+    speech('James', 'Cook it at a fire, and eat it sitting down, and think of the shore. That is what fires are for.'),
+    teddy('A fish for the fire. Received, never gathered \u2014 the same law as the bread, in a plainer coat.'),
+  ]);
+}
+
+/* 3. HELP CARRY — the plan's one NPC who walks. He follows the Traveler's
+   own trail at a respectful distance, never steps onto a mat or an exit,
+   and stops when the Traveler stops. Nothing is rewarded or recorded. */
+function startCarry(e) {
+  S.carry = e.id; e.cstate = 'following'; S._trail = [];
+  toast('You shoulder his bundle. Walk \u2014 he will keep pace behind you.');
+}
+function completeCarry(e) {
+  S.carry = null; e.cstate = 'returning'; S._carryDone[e.id] = true;
+  say([
+    speech(e.name, 'Here my road turns off. You carried what I could not, and asked nothing for it. The Lord repay you, friend \u2014 I cannot.'),
+    teddy('Bread is not the only thing on this road that is for sharing. Shoulders are, too.'),
+  ]);
+}
+function releaseCarrierHome() {
+  if (!S.carry) return;
+  const c = ENTITIES.find(e => e.id === S.carry);
+  if (c) { c.x = c.home[0]; c.y = c.home[1]; c.cstate = S._carryDone[c.id] ? 'done' : 'waiting'; }
+  S.carry = null;
+}
+function carrierTalk(e) {
+  if (e.cstate === 'following') { say([speech(e.name, 'I am right behind you, friend. You carry it kindly.')]); return; }
+  if (S._carryDone[e.id]) { greet(e); return; }
+  say([speech(e.name, 'Friend \u2014 this bundle is heavier than my years. Would you shoulder it a stretch of the road? Only to where my road turns off, just ahead.')], () => {
+    say([speech(e.name, 'Well?')], () => {});
+    showChoices([
+      { label: 'Shoulder his bundle', fn: () => { dlgAdvanceForce(); startCarry(e); } },
+      { label: 'Walk on', fn: () => dlgAdvanceForce() },
+    ], null);
+  });
+}
+function carrierStep(e, tx, ty, dt, speed) {
+  const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
+  if (d < 0.06) return true;
+  const step = Math.min(d, speed * dt / TILE);
+  const nx = e.x + dx / d * step, ny = e.y + dy / d * step;
+  const ntx = Math.floor(nx + 0.5), nty = Math.floor(ny + 0.5);
+  if (solidAt(e.map, ntx, nty)) return false;
+  if (DOORMATS.some(m => m.map === e.map && m.x === ntx && m.y === nty)) return false;
+  if (EXITS.some(x => x.map === e.map && inRect(ntx, nty, x))) return false;
+  if (ntx === Math.floor((S.px + 10) / TILE) && nty === Math.floor((S.py + 10) / TILE)) return false;
+  e.x = nx; e.y = ny; return false;
+}
+function updateCarriers(dt) {
+  for (const e of ENTITIES) {
+    if (!e.carrier || e.map !== S.map) continue;
+    if (e.cstate === 'following' && S.carry === e.id) {
+      const pcx = (S.px + 10) / TILE, pcy = (S.py + 10) / TILE;
+      const last = S._trail[S._trail.length - 1];
+      if (!last || Math.hypot(pcx - last[0], pcy - last[1]) > 0.25) { S._trail.push([pcx, pcy]); if (S._trail.length > 60) S._trail.shift(); }
+      // his place: about a tile and a half back along the Traveler's trail
+      let acc = 0, tgt = null;
+      for (let i = S._trail.length - 1; i > 0; i--) {
+        acc += Math.hypot(S._trail[i][0] - S._trail[i - 1][0], S._trail[i][1] - S._trail[i - 1][1]);
+        if (acc >= 1.5) { tgt = S._trail[i - 1]; break; }
+      }
+      if (tgt) carrierStep(e, tgt[0] - 0.5, tgt[1] - 0.5, dt, 168);
+      const dd = Math.hypot(pcx - (e.dest[0] + 0.5), pcy - (e.dest[1] + 0.5));
+      const fromHome = Math.hypot(pcx - (e.home[0] + 0.5), pcy - (e.home[1] + 0.5));
+      // arrival counts only once the pair has truly left the meeting place —
+      // a turning-off two steps from where he stood is not a carried stretch
+      if (dd < 1.5 && fromHome > 2.0 && Math.hypot(e.x + 0.5 - pcx, e.y + 0.5 - pcy) < 3.2) completeCarry(e);
+    } else if (e.cstate === 'returning') {
+      if (carrierStep(e, e.home[0], e.home[1], dt, 168)) { e.x = e.home[0]; e.y = e.home[1]; e.cstate = 'done'; }
+    }
+  }
+}
+
+/* 7. TEND THE FIRE — a menu verb at every fire. It sets no flag any gate
+   reads; a tended fire is only gladder, and Rest is unchanged by it. */
+function tendFire(e) {
+  dlgAdvanceForce();
+  const dx = e.x - Math.floor((S.px + 10) / TILE), dy = e.y - Math.floor((S.py + 10) / TILE);
+  if (Math.abs(dx) > Math.abs(dy)) S.dir = dx > 0 ? 'right' : 'left'; else if (dy) S.dir = dy > 0 ? 'down' : 'up';
+  S.pose = 'kneel'; S.poseT = 2.4; tended.add(e.id);
+  for (let i = 0; i < 6; i++) fx.push({ type: 'spark', map: S.map, x: e.x + 0.5 + (Math.random() - 0.5) * 0.5, y: e.y + 0.6, t: Math.random() * 0.4 });
+  say([teddy('Cold hands, warm fire, a road that waits without hurrying you. Some mercies are small and entirely enough.')]);
+}
+
+/* 8. COOK — links two and three: cook at a fire, eat at the same fire.
+   The fish was received at the nets (receiveFish); there is no hunger
+   anywhere for any of this to answer. */
+function cookFish(e) {
+  dlgAdvanceForce();
+  if (S.fish !== 1) return;
+  S.fish = 0; statusLine();
+  const dx = e.x - Math.floor((S.px + 10) / TILE), dy = e.y - Math.floor((S.py + 10) / TILE);
+  if (Math.abs(dx) > Math.abs(dy)) S.dir = dx > 0 ? 'right' : 'left'; else if (dy) S.dir = dy > 0 ? 'down' : 'up';
+  S.pose = 'kneel'; S.poseT = 2.6;
+  S.cooking = { id: e.id, map: e.map, t: 0 };
+  toast('The fish goes over the coals\u2026');
+}
+function finishCook() {
+  const id = S.cooking.id; S.cooking = null; S.cookedAt = id;
+  say([teddy('Bread and fish over coals, eaten sitting down. The road has fed better men than us in exactly this way.')], () => {
+    say([teddy('Eat while it is warm?')], () => {});
+    showChoices([
+      { label: 'Eat it here, sitting down', fn: () => eatCookedFish() },
+      { label: 'Not yet', fn: () => dlgAdvanceForce() },
+    ], null);
+  });
+}
+function eatCookedFish() {
+  dlgAdvanceForce();
+  if (!S.cookedAt) return;
+  S.cookedAt = null; S.pose = 'sit'; S.poseT = 2.2;
+  toast('You eat the fish where it was cooked \u2014 sitting down, in fellowship, in no hurry at all.');
+}
+
+/* 9. WATCH THE SKY — at fires under a dark sky. Watching is NOT rest: it
+   sets neither prayed nor dawn nor waited, and the player who watches
+   must still pray and rest, exactly as before. */
+function skyAvailable(e) {
+  if (!e.sky) return false;
+  if (e.id === 'fire-gully') return S.dusk && !S.dawn;
+  if (e.id === 'fire-camp') return !S.mk.waited;
+  if (e.id === 'fire-town') return S.mk.dusk;
+  return true; // the shepherds' field fire: night by the story
+}
+const SKY_STARS = [];
+for (let i = 0; i < 190; i++) SKY_STARS.push({ x: (i * 137.5) % 480, y: (i * 89.3) % 330, r: 0.6 + ((i * 7) % 10) / 6, ph: i * 1.7 });
+function watchSky(e) {
+  dlgAdvanceForce();
+  S.mode = 'sky'; S._skyField = e.id === 'fire-field';
+  $('sky-verse').textContent = '\u201C' + T.psalm19_1 + '\u201D';
+  $('sky').className = 'overlay show';
+}
+function closeSky() { $('sky').className = 'overlay'; if (S.mode === 'sky') S.mode = 'play'; }
+function drawSky() {
+  const c = $('skycanvas'); if (!c) return;
+  const g = c.getContext('2d');
+  g.fillStyle = '#05060f'; g.fillRect(0, 0, c.width, c.height);
+  for (const s of SKY_STARS) {
+    const a = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(S.time * 1.6 + s.ph));
+    g.fillStyle = 'rgba(235,240,255,' + a.toFixed(2) + ')';
+    g.fillRect(s.x, s.y, s.r, s.r);
+  }
+  if (S._skyField) { // the field fire's sky carries the star's own motif
+    const sx = 392, sy = 58, pulse = 0.75 + 0.25 * Math.sin(S.time * 1.4);
+    const gr = g.createRadialGradient(sx, sy, 2, sx, sy, 44);
+    gr.addColorStop(0, 'rgba(255,233,176,' + (0.85 * pulse).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(255,233,176,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(sx, sy, 44, 0, 7); g.fill();
+    g.fillStyle = '#ffe9b0'; g.beginPath(); g.arc(sx, sy, 3.4, 0, 7); g.fill();
+  }
+  g.fillStyle = 'rgba(10,10,24,0.9)'; g.fillRect(0, c.height - 26, c.width, 26);
+}
+
+/* 2. SING — a hold, not a tap. The hum rides the real bed (the music
+   section stills the techno layer and dips the bed while it lasts), and
+   a psalm line rests at the top of the screen. Singing changes nothing,
+   unlocks nothing, and is recorded nowhere. */
+const HUM_NOTES = [329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 261.63, 293.66]; // E4 G4 A4 G4 E4 D4 C4 D4 — C major, the bed's measured key
+let humOsc = null, humGain = null;
+function startSing() {
+  S.sing.on = true; S.sing.step = 0; S.sing.stepT = 0; S.sing.lineT = 0;
+  const L = (T.psalmLines || [])[S.sing.lineI % (T.psalmLines || [1]).length];
+  if (L) { $('singline-text').textContent = '\u201C' + L.text + '\u201D'; $('singline-ref').textContent = L.ref; }
+  $('singline').className = 'show';
+  if (AC && !humOsc) {
+    try {
+      humOsc = AC.createOscillator(); humGain = AC.createGain();
+      humOsc.type = 'square'; humGain.gain.value = 0;
+      humOsc.connect(humGain); humGain.connect(AC.destination); humOsc.start();
+    } catch (e) { humOsc = null; }
+  }
+}
+function stopSing() {
+  S.sing.on = false; $('singline').className = '';
+  if (humOsc) { try { humGain.gain.setTargetAtTime(0, AC.currentTime, 0.08); const o = humOsc; setTimeout(() => { try { o.stop(); } catch (e) {} }, 350); } catch (e) {} humOsc = null; }
+}
+function singTick(dt) {
+  if (!S.sing.on) return;
+  S.sing.stepT -= dt; S.sing.lineT += dt;
+  if (S.sing.stepT <= 0) {
+    S.sing.stepT += BED_BEAT;
+    if (humOsc && AC) {
+      const t = AC.currentTime;
+      humOsc.frequency.setValueAtTime(HUM_NOTES[S.sing.step % HUM_NOTES.length], t);
+      humGain.gain.cancelScheduledValues(t);
+      humGain.gain.setTargetAtTime(S.soundOff ? 0 : 0.038, t, 0.04);
+      humGain.gain.setTargetAtTime(0.012, t + BED_BEAT * 0.55, 0.12);
+    }
+    S.sing.step++;
+  }
+  if (S.sing.lineT > 9) {
+    S.sing.lineT = 0; S.sing.lineI++;
+    const L = (T.psalmLines || [])[S.sing.lineI % (T.psalmLines || [1]).length];
+    if (L) { $('singline-text').textContent = '\u201C' + L.text + '\u201D'; $('singline-ref').textContent = L.ref; }
+  }
+}
+function fxTick(dt) {
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const p = fx[i];
+    if (p.type === 'stone') {
+      p.t += dt;
+      const dist = p.t * 2.3;
+      if (dist >= p.next * 0.85) {
+        fx.push({ type: 'ring', map: p.map, x: p.x + p.dx * p.next * 0.85, y: p.y + p.dy * p.next * 0.85, t: 0 });
+        plip(540 - p.next * 50, 0.035);
+        p.next++;
+        if (p.next > p.skips) fx.splice(i, 1);
+      }
+    } else if (p.type === 'ring') { p.t += dt * 1.15; if (p.t > 1) fx.splice(i, 1); }
+    else if (p.type === 'spark') { p.t += dt * 0.75; if (p.t > 1) fx.splice(i, 1); }
+  }
+}
+
 /* ---------------- interactions ---------------- */
 function facingTile() {
   const cx = Math.floor((S.px + 10) / TILE), cy = Math.floor((S.py + 10) / TILE);
@@ -879,10 +1178,13 @@ function facingTile() {
 function interact() {
   if (S.mode === 'dialogue') { if (dlg && dlg.choice) { chooseOption(dlg.choice.sel); return; } dlgAdvance(); return; }
   if (S.mode === 'prayer') { if (prayerT > 1.2) endPrayer(); return; }
+  if (S.mode === 'sky') { closeSky(); return; }
   if (S.mode !== 'play') return;
   const [fx, fy] = facingTile();
   const e = entityAt(fx, fy) || entityAt(Math.floor((S.px + 10) / TILE), Math.floor((S.py + 10) / TILE));
-  if (!e) return;
+  if (!e) { waterAction(); return; }
+  if (e.carrier) { carrierTalk(e); return; }
+  if (e.id === 'nets') { netsTap(); return; }
   if (e.kind === 'prop' && e.id === 'bread') {
     if (S.bread >= BUNDLE_CAP) { toast('The bundle is full \u2014 bread is for sharing, not for storing up.'); return; }
     S.gotBread = true; S.bread++; statusLine(); toast('You take the loaf. Bread bundle \u00D7 ' + S.bread + '.'); return;
@@ -890,49 +1192,98 @@ function interact() {
   if (e.kind === 'prop' && e.fire) { restAtFire(e); return; }
   if (e.id === 'trough') { stableVisit(); return; }
   if (e.id === 'innkeeper') { innkeeperTalk(); return; }
-  if (e.id === 'trav1') { traveler1Talk(); return; }
-  if (e.id === 'trav2') { traveler2Talk(); return; }
+  if (e.id === 'trav1') { if (!S.metTrav) traveler1Talk(); else greet(e); return; }
+  if (e.id === 'trav2') { if (!S._t2) { S._t2 = true; traveler2Talk(); } else greet(e); return; }
   if (e.id === 'mary' || e.id === 'joseph') { if (!S.metMJ) maryJosephScene(); return; }
   if (e.id === 'mary-b' || e.id === 'joseph-b') { stableVisit(); return; }
-  if (e.id === 'shep1' || e.id === 'shep2') { shepherdTalk(); return; }
+  if (e.id === 'shep1' || e.id === 'shep2') { if (!S._sh) { S._sh = true; shepherdTalk(); } else greet(e); return; }
   if (e.id === 'shep1s' || e.id === 'shep2s') { shepherdStableTalk(); return; }
   if (e.id === 'lamp-stable') { say([teddy('A clay oil lamp, burning low in the stable. Small light, faithfully kept \u2014 the way most light in this world is.')]); return; }
   // the Mark road
   if (e.id === 'host') { hostReceive(); return; }
   if (e.id === 'hungry') { hungryTalk(); return; }
-  if (e.id === 'pilgrim-m-rd' || e.id === 'pilgrim-w-rd') { pilgrimTalk(); return; }
-  if (e.id === 'crowd-j1' || e.id === 'crowd-j2' || e.id === 'crowd-j3' || e.id === 'crowd-j4') { crowdTalk(); return; }
+  if (e.id === 'pilgrim-m-rd' || e.id === 'pilgrim-w-rd') { if (!S._pg) { S._pg = true; pilgrimTalk(); } else greet(e); return; }
+  if (e.id === 'crowd-j1' || e.id === 'crowd-j2' || e.id === 'crowd-j3' || e.id === 'crowd-j4') { if (!S._cj) { S._cj = true; crowdTalk(); } else greet(e); return; }
   if (e.id === 'john') { johnTalk(); return; }
   if (e.id === 'simon' || e.id === 'andrew' || e.id === 'james' || e.id === 'johnz') { fishermanTalk(e.name); return; }
-  if (e.id === 'crowd-e1' || e.id === 'crowd-e2' || e.id === 'crowd-e3') { crowdEveningTalk(); return; }
+  if (e.id === 'crowd-e1' || e.id === 'crowd-e2' || e.id === 'crowd-e3') { if (!S._ce) { S._ce = true; crowdEveningTalk(); } else greet(e); return; }
   if (e.id === 'leper') { leperScene(); return; }
 }
 
-/* ---------------- music: a small bed composed in code (zero generations) ---------------- */
-let AC = null, musicGain = null;
+/* ---------------- music: the app's real bed, with a light techno layer ----
+   Crowned plan §3 (Nov 30, 2026). The bed is the house bed itself —
+   music-bed.mp3, the master's own bytes (md5 30e6934d\u2026, verified at
+   build time), played untouched and looped; no remixed file exists or is
+   ever made. The techno is a live WebAudio layer under it. Tempo and key
+   were MEASURED from the file at build time (ROAD-JOYS-BUILD-REPORT.md):
+   79 BPM — the onset comb-fit stands alone at 79.0, the flux periodicity
+   is 1.316 Hz, and the swell phrase is 12 beats (9.11 s); key C major —
+   Krumhansl correlation 0.88 against 0.65 for the runner-up, the chroma
+   led by C and G. So the layer's grid is 79 BPM anchored to the bed
+   element's own clock, and its sparse arpeggio speaks only C-major notes.
+   Three-state mix, computed per frame in mixTick: full / ducked under
+   words / stilled (prayer, and the signature moments, where the layer is
+   zero and the standalone signature clip stands alone). The Sound toggle
+   silences bed + layer together; it never touches the chapter audio. */
+const BED_BPM = 79, BED_BEAT = 60 / BED_BPM;
+let AC = null, layerGain = null, noiseBuf = null, bedWanted = false, layerBeat = -1;
+const bedEl = $('bed');
+bedEl.src = CFG.musicBedUrl || (A + 'music-bed.mp3');
+bedEl.loop = true;
 function startMusic() {
+  bedWanted = true;
+  if (!S.soundOff) { bedEl.volume = 0.1; bedEl.play().catch(() => {}); }
   if (AC) { AC.resume && AC.resume(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
-    musicGain = AC.createGain(); musicGain.gain.value = 0.9; musicGain.connect(AC.destination);
-    const CH = [
-      [146.83, 220.00, 293.66, 369.99], [123.47, 185.00, 246.94, 293.66],
-      [98.00, 196.00, 246.94, 293.66], [110.00, 164.81, 220.00, 277.18]];
-    let ci = 0;
-    const bar = () => {
-      if (!AC) return;
-      const t0 = AC.currentTime + 0.05, ch = CH[ci % 4]; ci++;
-      const tone = (f, t, d, type, v) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + d + 0.1); };
-      tone(ch[0] / 2, t0, 2.3, 'triangle', 0.16);
-      tone(ch[1], t0 + 0.1, 1.1, 'square', 0.028); tone(ch[2], t0 + 0.7, 1.1, 'square', 0.028); tone(ch[3], t0 + 1.3, 1.1, 'square', 0.024);
-    };
-    bar(); setInterval(bar, 2400);
-  } catch (e) { /* no audio: the road is quiet */ }
+    layerGain = AC.createGain(); layerGain.gain.value = 0; layerGain.connect(AC.destination);
+    noiseBuf = AC.createBuffer(1, Math.floor(AC.sampleRate * 0.1), AC.sampleRate);
+    const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    setInterval(layerSchedule, 110);
+  } catch (e) { /* no WebAudio: the bed alone, which is the house sound anyway */ }
 }
-function duckMusic(on) { if (AC && musicGain) musicGain.gain.linearRampToValueAtTime(on ? 0.06 : 0.9, AC.currentTime + 0.8); }
+function envGain(g, t, peak, dur) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+function kick(t) { const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.10); envGain(g, t, 0.5, 0.15); o.connect(g); g.connect(layerGain); o.start(t); o.stop(t + 0.22); }
+function hat(t) { const s = AC.createBufferSource(); s.buffer = noiseBuf; const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6500; const g = AC.createGain(); envGain(g, t, 0.10, 0.05); s.connect(f); f.connect(g); g.connect(layerGain); s.start(t); s.stop(t + 0.09); }
+function subPulse(t, idx) { if (idx % 4 !== 0) return; const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = 65.41; envGain(g, t, 0.34, 0.42); o.connect(g); g.connect(layerGain); o.start(t); o.stop(t + 0.5); }
+const ARP_NOTES = [261.63, 329.63, 392.00, 493.88, 587.33]; // C4 E4 G4 B4 D5 — the measured key, nothing else
+function arpNote(t, idx) { if (idx % 8 !== 6) return; const o = AC.createOscillator(), g = AC.createGain(); o.type = 'triangle'; o.frequency.value = ARP_NOTES[Math.floor(idx / 8) % ARP_NOTES.length]; envGain(g, t, 0.085, 0.5); o.connect(g); g.connect(layerGain); o.start(t); o.stop(t + 0.6); }
+function layerSchedule() {
+  if (!AC || !layerGain || !bedWanted || bedEl.paused) return;
+  const base = Math.floor(bedEl.currentTime / BED_BEAT);
+  if (base < layerBeat - 4) layerBeat = base - 1;   // the bed looped; re-anchor
+  const ahead = AC.currentTime + 0.3;
+  for (let k = 0; k < 8; k++) {
+    const idx = base + k;
+    if (idx <= layerBeat) continue;
+    const when = AC.currentTime + (idx * BED_BEAT - bedEl.currentTime);
+    if (when > ahead) break;
+    layerBeat = idx;
+    if (when < AC.currentTime - 0.05) continue;
+    kick(when); subPulse(when, idx); hat(when + BED_BEAT / 2); arpNote(when, idx);
+  }
+}
+function mixTick(dt) {
+  if (!bedWanted) return;
+  let bedT = 0.9, layT = 0.3;
+  if (S.soundOff) { bedT = 0; layT = 0; }
+  else if (S.time < S.sigUntil || S.mode === 'prayer') { bedT = 0.08; layT = 0; }
+  else if (S.sing.on) { bedT = 0.55; layT = 0; }
+  else if (S.mode === 'dialogue' || S.mode === 'chapter' || S.mode === 'menu' || S.mode === 'map' || S.mode === 'sky') { bedT = 0.35; layT = 0.08; }
+  if (!bedEl.paused) bedEl.volume += (bedT - bedEl.volume) * Math.min(1, dt * 2.5);
+  if (layerGain && AC) layerGain.gain.setTargetAtTime(layT, AC.currentTime, 0.25);
+}
+function soundLabel() { $('btn-sound').textContent = S.soundOff ? 'Sound: Off' : 'Sound: On'; }
+function toggleSound() {
+  S.soundOff = !S.soundOff; persist(); soundLabel();
+  if (S.soundOff) { bedEl.pause(); if (humOsc && humGain && AC) humGain.gain.setTargetAtTime(0, AC.currentTime, 0.05); }
+  else if (bedWanted) bedEl.play().catch(() => {});
+  toast(S.soundOff ? 'Sound off. The road is quiet.' : 'Sound on.');
+}
 
 /* ---------------- input: keyboard + touch + gamepad ---------------- */
-const keys = {}, touch = {}, pad = { up: 0, down: 0, left: 0, right: 0, run: 0 };
+const keys = {}, touch = {}, pad = { up: 0, down: 0, left: 0, right: 0, run: 0, act: 0, sing: 0 };
+let touchAct = false;
 const padPrev = { action: 0, pray: 0, menu: 0 };
 addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
@@ -954,16 +1305,19 @@ function bindHold(id, prop) {
   el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointerleave', off); el.addEventListener('pointercancel', off);
 }
 bindHold('tp-up', 'up'); bindHold('tp-down', 'down'); bindHold('tp-left', 'left'); bindHold('tp-right', 'right'); bindHold('tp-run', 'run');
-$('tp-act').addEventListener('pointerdown', e => { e.preventDefault(); interact(); });
+bindHold('tp-sing', 'sing');
+$('tp-act').addEventListener('pointerdown', e => { e.preventDefault(); touchAct = true; interact(); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('tp-act').addEventListener(ev, () => { touchAct = false; }));
 addEventListener('gamepadconnected', () => toast('Controller connected \u2014 the stick walks, one button talks.'));
 function pollPad() {
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
   let gp = null; for (const g of gps) if (g) { gp = g; break; }
-  if (!gp) { pad.up = pad.down = pad.left = pad.right = pad.run = 0; return; }
+  if (!gp) { pad.up = pad.down = pad.left = pad.right = pad.run = pad.act = pad.sing = 0; return; }
   const b = i => !!(gp.buttons[i] && gp.buttons[i].pressed);
   const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
   pad.left = b(14) || ax < -0.35; pad.right = b(15) || ax > 0.35; pad.up = b(12) || ay < -0.35; pad.down = b(13) || ay > 0.35;
-  pad.run = b(1) || b(2) || b(5);
+  pad.run = b(1) || b(5);   // button 2 left the RUN set: it is SING now (plan §5, named there so it never surprises)
+  pad.act = b(0); pad.sing = b(2);
   const edge = (now, name, fn) => { if (now && !padPrev[name]) fn(); padPrev[name] = now; };
   edge(b(0), 'action', () => interact());
   edge(b(3), 'pray', () => { if (S.mode === 'play') pray(); });
@@ -975,11 +1329,22 @@ function inputVec() {
   const run = !!(keys['shift'] || touch.run || pad.run);
   return { x, y, run };
 }
+/* Held-state for the two hold verbs (plan §5): the context action held is
+   MEND & HAUL's hands; the SING hold is its own input on every platform. */
+function actHeldNow() { return !!(keys['e'] || keys[' '] || keys['enter'] || touchAct || pad.act); }
+function singHeld() { return !!(keys['h'] || touch.sing || pad.sing); }
 
 /* ---------------- movement, triggers, maps ---------------- */
-function gotoMap(name, tx, ty, dir) { S.map = name; S.px = tx * TILE; S.py = ty * TILE; S.dir = dir; }
+function gotoMap(name, tx, ty, dir) {
+  tended.clear();            // a tended fire stays tended for that visit only
+  S.cooking = null; S.cookedAt = null;
+  if (S.sing.on) stopSing();
+  releaseCarrierHome();      // leaving the road ends the carrying, kindly and silently
+  S.map = name; S.px = tx * TILE; S.py = ty * TILE; S.dir = dir;
+}
 function entSolidAt(tx, ty) {
-  return ENTITIES.some(e => e.map === S.map && entVisible(e) && Math.floor(e.x) === tx && Math.floor(e.y) === ty && e.kind === 'npc')
+  // a carrier on the move walks WITH the Traveler — he is never a wall
+  return ENTITIES.some(e => e.map === S.map && entVisible(e) && Math.floor(e.x) === tx && Math.floor(e.y) === ty && e.kind === 'npc' && !(e.carrier && (e.cstate === 'following' || e.cstate === 'returning')))
     || ENTITIES.some(e => e.map === S.map && entVisible(e) && Math.floor(e.x) === tx && Math.floor(e.y) === ty && e.kind === 'prop' && e.id !== 'bread' && e.id !== 'star' && !e.noSolid);
 }
 function boxHits(nx, ny) {
@@ -1021,20 +1386,57 @@ function triggers() {
     if (S.mk.eveningSeen && !S.mk.leperSeen && tx >= 8 && tx <= 12 && ty >= 14 && ty <= 18) { leperScene(); return; }
   }
 }
+function haulTarget() {
+  const [fx2, fy2] = facingTile();
+  const e = entityAt(fx2, fy2) || entityAt(Math.floor((S.px + 10) / TILE), Math.floor((S.py + 10) / TILE));
+  return e && e.id === 'nets' ? e : null;
+}
 function update(dt) {
   if (S.mode !== 'play') return;
+  /* MEND & HAUL: while the action is held facing the nets, the hands are
+     on the rope and the feet stay planted. Releasing rests the work where
+     it is — there is no meter, no finished net, no tally. */
+  if (actHeldNow() && haulTarget()) {
+    if (!S.haul.on) { S.haul.on = true; S.haul.t = 0; S.haul.spoke = false; S.haul.gave = false; }
+    S.haul.t += dt; S.pose = 'pull'; S.moving = false;
+    if (!S.mk.callsSeen && !S.haul.spoke && S.haul.t >= 1.2) { S.haul.spoke = true; toast('Simon: \u201CHand over hand, friend \u2014 that\u2019s the way.\u201D'); }
+    if (!S.mk.callsSeen && !S.haul.gave && S.haul.t >= 3 && S.fish === 0) { S.haul.gave = true; S.haul.on = false; S.pose = null; receiveFish(); }
+    return;
+  }
+  if (S.haul.on) { S.haul.on = false; if (S.pose === 'pull') S.pose = null; }
+  /* SING: a hold, anywhere on foot. It never blocks the feet. */
+  if (singHeld()) { if (!S.sing.on) startSing(); singTick(dt); }
+  else if (S.sing.on) stopSing();
+  /* COOK: the fish over the coals takes a few breaths, with soft pops. */
+  if (S.cooking) {
+    S.cooking.t += dt;
+    if (Math.random() < dt * 2.2) plip(150 + Math.random() * 90, 0.02, 0.05);
+    if (S.cooking.t >= 2.6) finishCook();
+    return;
+  }
+  updateCarriers(dt);
+  /* tended fires breathe sparks now and then */
+  if (tended.size) {
+    S._sparkT += dt;
+    if (S._sparkT > 0.45) {
+      S._sparkT = 0;
+      for (const e of ENTITIES) if (e.fire && e.map === S.map && tended.has(e.id)) fx.push({ type: 'spark', map: S.map, x: e.x + 0.5 + (Math.random() - 0.5) * 0.5, y: e.y + 0.6, t: 0 });
+    }
+  }
   const v = inputVec();
   S.moving = !!(v.x || v.y);
   if (v.x) S.dir = v.x < 0 ? 'left' : 'right'; else if (v.y) S.dir = v.y < 0 ? 'up' : 'down';
-  const sp = v.run ? 245 : 132;
-  S.runHeld = v.run && S.moving;
+  const wad = wading();
+  const sp = wad ? 132 * 0.55 : (v.run ? 245 : 132);   // WADE: slower steps, and running is ignored in the water
+  S.runHeld = v.run && S.moving && !wad;
   if (S.moving) {
     const len = Math.hypot(v.x, v.y) || 1;
     const dx = v.x / len * sp * dt, dy = v.y / len * sp * dt;
     if (!boxHits(S.px + dx, S.py)) S.px += dx;
     if (!boxHits(S.px, S.py + dy)) S.py += dy;
     S.px = Math.max(0, Math.min(MW * TILE - 20, S.px)); S.py = Math.max(0, Math.min(MH * TILE - 20, S.py));
-    S.animT += dt * (v.run ? 1.9 : 1);
+    S.animT += dt * (v.run && !wad ? 1.9 : 1);
+    if (wad) { S._ripT += dt; if (S._ripT > 0.3) { S._ripT = 0; fx.push({ type: 'ring', map: S.map, x: (S.px + 10) / TILE, y: (S.py + 20) / TILE, t: 0 }); if (Math.random() < 0.5) plip(280, 0.015, 0.06); } }
     triggers();
   }
 }
@@ -1052,6 +1454,10 @@ function travelerFrame() {
   if (S.pose === 'kneel') return img('traveler-kneel.png');
   if (S.pose === 'sit') return img('traveler-sit.png');
   if (S.pose === 'lie') return img('traveler-lie.png');
+  if (S.pose === 'wave') return img('traveler-wave-' + (S.dir === 'up' ? 'down' : S.dir) + '.png');
+  if (S.pose === 'cast') return img('traveler-cast-' + (S.dir === 'left' ? 'left' : 'right') + '.png');
+  if (S.pose === 'pull') { const d = S.dir === 'down' ? 'up' : S.dir; return img('traveler-pull-' + d + '-' + (Math.floor(S.time * 2.2) % 2) + '.png'); }
+  if (S.carry && S.moving && (S.dir === 'left' || S.dir === 'right')) return img('traveler-carry-' + S.dir + '-' + (Math.floor(S.animT * 6) % 2) + '.png');
   if (!S.moving) return img('traveler-stand.png');
   const step = Math.floor(S.animT * 6) % 4;
   if (S.runHeld && S.dir === 'left') return img('traveler-' + FR.runleft[Math.floor(S.animT * 8) % 4] + '.png');
@@ -1102,11 +1508,45 @@ function draw() {
       const f = travelerFrame(); if (f.naturalWidth === 0) continue;
       const w = S.pose === 'lie' ? 56 : 44, h = S.pose === 'lie' ? 30 : 42;
       ctx.drawImage(f, S.px + 10 - w / 2, S.py + 20 - h, w, h);
+      // HELP CARRY: on the up/down facings (and standing) the bundle rides
+      // drawn over the walk frames; the side facings have their own frames.
+      if (S.carry && !(S.moving && (S.dir === 'left' || S.dir === 'right'))) {
+        const b = img('prop-mk-bundle.png');
+        if (b.naturalWidth > 0) { const bw = 21, bh = bw * b.naturalHeight / b.naturalWidth; ctx.drawImage(b, S.px + 10 - bw / 2 + 7, S.py + 20 - h + 1, bw, bh); }
+      }
       continue;
     }
     const e = d.e, im = img(e.img); if (im.naturalWidth === 0) continue;
-    if (e.kind === 'npc' || e.kind === 'figure') { const h = e.h, w = h * (im.naturalWidth / im.naturalHeight); ctx.drawImage(im, e.x * TILE + 16 - w / 2, e.y * TILE + 30 - h, w, h); }
-    else { let w = e.w, h = w * (im.naturalHeight / im.naturalWidth); if (e.fire) { const p = 1 + 0.05 * Math.sin(S.time * 9 + e.x); w *= p; h *= p; } if (e.id === 'star') { const bob = 2.5 * Math.sin(S.time * 1.4); ctx.drawImage(im, e.x * TILE + 16 - w / 2, e.y * TILE + bob, w, h); } else ctx.drawImage(im, e.x * TILE + 16 - w / 2, e.y * TILE + 30 - h, w, h); }
+    if (e.kind === 'npc' || e.kind === 'figure') { const h = e.h, w = h * (im.naturalWidth / im.naturalHeight); ctx.drawImage(im, e.x * TILE + 16 - w / 2, e.y * TILE + 30 - h, w, h); if (e.carrier && e.cstate === 'waiting' && !S._carryDone[e.id]) { const b = img('prop-mk-bundle.png'); if (b.naturalWidth > 0) { const bw = 24, bh = bw * b.naturalHeight / b.naturalWidth; ctx.drawImage(b, e.x * TILE + 26, e.y * TILE + 32 - bh, bw, bh); } } }
+    else { let w = e.w, h = w * (im.naturalHeight / im.naturalWidth); if (e.fire) { const p = 1 + (tended.has(e.id) ? 0.13 : 0.05) * Math.sin(S.time * 9 + e.x); w *= p; h *= p; } const xoff = e.id === 'nets' && S.haul.on ? Math.sin(S.time * 26) * 1.6 : 0; if (e.id === 'star') { const bob = 2.5 * Math.sin(S.time * 1.4); ctx.drawImage(im, e.x * TILE + 16 - w / 2, e.y * TILE + bob, w, h); } else ctx.drawImage(im, e.x * TILE + 16 - w / 2 + xoff, e.y * TILE + 30 - h, w, h); }
+    // TEND THE FIRE: the stick bundle laid on a tended fire, drawn into it
+    if (e.fire && tended.has(e.id)) { const fw2 = img('prop-firewood.png'); if (fw2.naturalWidth > 0) { const ww = 30, wh = ww * fw2.naturalHeight / fw2.naturalWidth; ctx.drawImage(fw2, e.x * TILE + 16 - ww / 2 + 7, e.y * TILE + 31 - wh, ww, wh); } }
+  }
+  // COOK: the fish on its stick, over the coals, while it cooks
+  if (S.cooking && S.cooking.map === S.map) {
+    const fe = ENTITIES.find(e => e.id === S.cooking.id);
+    const fi = img('prop-fish-stick.png');
+    if (fe && fi.naturalWidth > 0) { const fw = 36, fh = fw * fi.naturalHeight / fi.naturalWidth; ctx.drawImage(fi, fe.x * TILE + 16 - fw / 2, fe.y * TILE + 26 - fh, fw, fh); }
+  }
+  // WADE: the water takes the Traveler's lower legs, and rings his steps
+  if (wading()) {
+    ctx.strokeStyle = 'rgba(190,220,255,0.45)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(S.px + 10, S.py + 20, 12 + 2 * Math.sin(S.time * 3), 4.2, 0, 0, 7); ctx.stroke();
+    ctx.fillStyle = 'rgba(40,80,130,0.22)'; ctx.fillRect(S.px - 1, S.py + 11, 22, 9);
+  }
+  // joy particles: stone arcs, water rings, fire sparks
+  for (const p of fx) {
+    if (p.map !== S.map) continue;
+    if (p.type === 'ring') {
+      ctx.strokeStyle = 'rgba(200,225,255,' + (0.65 * (1 - p.t)).toFixed(2) + ')'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(p.x * TILE, p.y * TILE, 3 + p.t * 15, (3 + p.t * 15) * 0.42, 0, 0, 7); ctx.stroke();
+    } else if (p.type === 'stone') {
+      const dist = p.t * 2.3, sx = (p.x + p.dx * dist) * TILE, sy = (p.y + p.dy * dist) * TILE - Math.abs(Math.sin(p.t * 9)) * 3;
+      ctx.fillStyle = '#9a958c'; ctx.beginPath(); ctx.ellipse(sx, sy, 3, 2.2, 0, 0, 7); ctx.fill();
+    } else if (p.type === 'spark') {
+      ctx.fillStyle = 'rgba(255,190,90,' + (0.85 * (1 - p.t)).toFixed(2) + ')';
+      ctx.fillRect(p.x * TILE - 1, p.y * TILE - p.t * 24, 2, 2);
+    }
   }
   // light and dark
   if (S.map === 'bethlehem') { ctx.fillStyle = 'rgba(16,14,48,0.16)'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.fillStyle = 'rgba(8,8,36,0.20)'; ctx.fillRect(23 * TILE, 0, 7 * TILE, cv.height); }
@@ -1127,12 +1567,15 @@ function loop(ts) {
   try {
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; S.time += dt;
     pollPad();
+    fxTick(dt); mixTick(dt);
+    if (S.mode !== 'play' && S.sing.on) stopSing();
     if (S.mode === 'dialogue') { dlgT += dt; while (dlgT > 0.022) { dlgTick(); dlgT -= 0.022; } }
     if (S.mode === 'prayer') prayerT += dt;
     if (S.poseT > 0) { S.poseT -= dt; if (S.poseT <= 0 && S.mode !== 'resting') S.pose = null; }
     const steps = Math.max(1, Math.ceil(dt / 0.034)), sdt = dt / steps;
     for (let i = 0; i < steps; i++) update(sdt);
     draw();
+    if (S.mode === 'sky') drawSky();
   } catch (err) { /* skip the bad frame; the road goes on */ }
 }
 
@@ -1141,18 +1584,22 @@ $('title').style.backgroundImage = 'url(' + A + 'title-art.jpg)';
 if (S.completed || S.mk.completed || S.mk.started || S.lukeStarted) { $('new-journey').style.display = 'inline-block'; $('begin-btn').textContent = 'Continue walking'; }
 $('begin-btn').onclick = () => {
   $('title').className = 'overlay';
-  const sig = $('sig'); sig.currentTime = 0; sig.play().catch(() => {});
+  S.sigUntil = S.time + 3.4;   // the signature stands alone at Begin, as at completion
+  if (!S.soundOff) { const sig = $('sig'); sig.currentTime = 0; sig.play().catch(() => {}); }
   startMusic();
   openRoads(false);
   statusLine();
 };
+$('btn-sound').onclick = () => toggleSound();
+soundLabel();
 $('opening-btn').onclick = () => { $('opening').className = 'overlay'; S.mode = 'play'; gateDialogue(); };
 $('new-journey').onclick = () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} if (window.PRState && window.PRState.clear) window.PRState.clear(); location.reload(); };
+$('sky').addEventListener('pointerdown', () => { if (S.mode === 'sky') closeSky(); });
 $('btn-pray').onclick = () => { if (S.mode === 'play') pray(); };
 $('btn-case').onclick = () => { if (S.mode === 'play') openMenu(); };
 $('btn-map').onclick = () => { if (S.mode === 'play') openRoads(false); };
 setObjective('Choose a road.');
 statusLine();
-window.PilgrimsRoad = { getState: () => S, version: 'two-roads-mark-quest-one' };
+window.PilgrimsRoad = { getState: () => S, version: 'two-roads-road-joys' };
 requestAnimationFrame(loop);
 })();
