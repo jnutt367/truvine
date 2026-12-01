@@ -851,8 +851,9 @@ function drawRoads(justLit) {
   road(64, 356, 120, 300, '#8a6a3a');     // Mark, from the south-west
   road(240, 388, 238, 310, '#7a8a4a');    // Luke, from the south
   road(452, 120, 360, 150, '#4a6a8a');    // John, from the east
-  function place(x, y, lit, label, sub) {
-    if (lit) { const gr = g.createRadialGradient(x, y, 2, x, y, 32); gr.addColorStop(0, 'rgba(255,215,120,.95)'); gr.addColorStop(1, 'rgba(255,215,120,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, 32, 0, 7); g.fill(); }
+  function place(x, y, lit, label, sub, glowR) {
+    const gr2 = glowR || 32;
+    if (lit) { const gr = g.createRadialGradient(x, y, 2, x, y, gr2); gr.addColorStop(0, 'rgba(255,215,120,.95)'); gr.addColorStop(1, 'rgba(255,215,120,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, gr2, 0, 7); g.fill(); }
     g.fillStyle = lit ? '#ffd97a' : '#5a5470'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill();
     g.fillStyle = lit ? '#ffe9b0' : '#8a84a0'; g.font = '14px Georgia'; g.textAlign = 'center'; g.fillText(label, x, y + 24);
     if (sub) { g.fillStyle = '#8a84a0'; g.font = '11px Georgia'; g.fillText(sub, x, y + 38); }
@@ -860,9 +861,12 @@ function drawRoads(justLit) {
   // Mark's road: its lights stand along the south-west arc
   place(92, 316, S.litCapernaum, S.litCapernaum ? 'Capernaum \u2014 lit' : 'Capernaum');
   place(142, 264, S.mk.bankSeen, 'The Jordan');
-  // Luke's road: from Nazareth in the south, through Bethlehem, toward Jerusalem
-  place(250, 326, true, 'Nazareth');
-  place(248, 272, S.litBethlehem, S.litBethlehem ? 'Bethlehem \u2014 lit' : 'Bethlehem');
+  // Luke's road: from Nazareth in the south, through Bethlehem, toward Jerusalem.
+  // The two lights stand only 54px apart on the same meridian, so their glows
+  // wear a smaller radius (24, not 32) and stay two distinct lights instead of
+  // one merged smear (Jason's live-play note, Dec 1, 2026).
+  place(250, 326, true, 'Nazareth', undefined, 24);
+  place(248, 272, S.litBethlehem, S.litBethlehem ? 'Bethlehem \u2014 lit' : 'Bethlehem', undefined, 24);
   // Jerusalem, where all roads meet — drawn, unentered
   g.fillStyle = '#cbbd93'; g.beginPath(); g.arc(J.x, J.y, 7, 0, 7); g.fill();
   g.fillStyle = '#e8dcbc'; g.font = '15px Georgia'; g.textAlign = 'center'; g.fillText('Jerusalem', J.x, J.y - 14);
@@ -2295,7 +2299,7 @@ $('btn-case').onclick = () => { if (S.mode === 'play') openMenu(); };
 $('btn-map').onclick = () => { if (S.mode === 'play') openRoads(false); };
 setObjective('Choose a road.');
 statusLine();
-window.PilgrimsRoad = { getState: () => S, version: 'two-roads-glory-clear', glory: () => glory,
+window.PilgrimsRoad = { getState: () => S, version: 'two-roads-glory-clear-lights', glory: () => glory,
   entities: () => ENTITIES, solidAt: (m, x, y) => solidAt(m, x, y), gotoMap: (m, x, y, d) => gotoMap(m, x, y, d || 'down'),
   pathCheck: (m, id, x, y) => { const e = ENTITIES.find(en => en.id === id); return e ? pathTargetsReachable(m, e, x, y) : null; } };
 requestAnimationFrame(loop);
