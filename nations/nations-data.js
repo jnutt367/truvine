@@ -606,6 +606,31 @@ window.NATIONS_DATA = {
    ]
   },
   {
+   "captured": "2026-12-14",
+   "period": "last 28 days (Nov 16 - Dec 13, 2026)",
+   "total_views": 3006,
+   "countries": [
+    [
+     "United States",
+     27.1
+    ],
+    [
+     "Pakistan",
+     0.4
+    ]
+   ],
+   "watch_time_share_top": [
+    [
+     "United States",
+     62.9
+    ],
+    [
+     "Pakistan",
+     0.6
+    ]
+   ]
+  },
+  {
    "captured": "2026-10-22",
    "period": "lifetime (Nov 11, 2024 - Oct 21, 2026)",
    "total_views": 160259,
