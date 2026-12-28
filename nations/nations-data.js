@@ -656,6 +656,55 @@ window.NATIONS_DATA = {
    ]
   },
   {
+   "captured": "2026-12-28",
+   "period": "last 28 days (Nov 30 - Dec 27, 2026)",
+   "total_views": 4145,
+   "countries": [
+    [
+     "United States",
+     33.3
+    ],
+    [
+     "India",
+     2.1
+    ],
+    [
+     "Pakistan",
+     1.4
+    ],
+    [
+     "Philippines",
+     0.6
+    ],
+    [
+     "Jamaica",
+     0.4
+    ]
+   ],
+   "watch_time_share_top": [
+    [
+     "United States",
+     48.8
+    ],
+    [
+     "Pakistan",
+     2.0
+    ],
+    [
+     "Jamaica",
+     0.7
+    ],
+    [
+     "Philippines",
+     0.6
+    ],
+    [
+     "India",
+     0.4
+    ]
+   ]
+  },
+  {
    "captured": "2026-10-22",
    "period": "lifetime (Nov 11, 2024 - Oct 21, 2026)",
    "total_views": 160259,
